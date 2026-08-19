@@ -1,11 +1,11 @@
 {
   "name": "zarinpal",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "پلتفرم هوش تجاری و تصمیم‌گیری هوشمند پذیرندگان زرین‌پال (Zarinpal Merchant Intelligence Platform)",
-  "main": "apps/api/src/server.ts",
+  "main": "backend/main.py",
   "scripts": {
     "dev": "concurrently --names \"API,WEB\" -c \"blue,green\" \"npm run start:api\" \"npm run start:web\"",
-    "start:api": "tsx apps/api/src/server.ts",
+    "start:api": "backend/.venv/bin/python3 -m uvicorn backend.main:app --host 0.0.0.0 --port 4000",
     "start:web": "next dev -p 3000",
     "build": "next build",
     "seed:sample": "tsx apps/worker/src/ingest.ts data/samples/sample_transactions.csv sample_job",
@@ -17,7 +17,8 @@
     "analytics",
     "merchant",
     "intelligence",
-    "persian"
+    "persian",
+    "fastapi"
   ],
   "author": "Google Deepmind Antigravity Pair Programmer",
   "license": "MIT",
@@ -30,8 +31,9 @@
     "dotenv": "^16.4.7",
     "duckdb": "^1.4.4",
     "express": "^4.21.2",
-    "lucide-react": "^1.16.0",
+    "lucide-react": "^1.33.0",
     "next": "^15.2.1",
+    "next-themes": "^0.4.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "recharts": "^2.15.1",

@@ -1,26 +1,23 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
+  darkMode: 'class',
   content: [
-    './apps/web/src/**/*.{js,ts,jsx,tsx,mdx}',
-    './packages/ui/**/*.{js,ts,jsx,tsx}',
+    './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
+    './src/components/**/*.{js,ts,jsx,tsx,mdx}',
+    './src/app/**/*.{js,ts,jsx,tsx,mdx}',
   ],
   theme: {
     extend: {
       colors: {
         zarinpal: {
-          blue: '#0047FF',
-          darkBlue: '#002680',
-          yellow: '#FFB800',
-          darkYellow: '#D49700',
-          bg: '#0F172A',
-          card: '#1E293B',
-          border: '#334155',
-        },
+          gold: '#F5C518',
+          blue: '#3B82F6',
+        }
       },
       fontFamily: {
-        sans: ['Vazirmatn', 'Tahoma', 'sans-serif'],
+        sans: ['Vazirmatn', 'sans-serif'],
       },
     },
   },
   plugins: [],
-};
+}

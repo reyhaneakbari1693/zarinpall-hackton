@@ -1,9 +1,15 @@
-# node_modules
+# node_modules & build
 node_modules/
 .next/
 out/
 build/
 dist/
+
+# Python venv & cache
+backend/.venv/
+.venv/
+__pycache__/
+*.pyc
 
 # Databases
 data/*.db
