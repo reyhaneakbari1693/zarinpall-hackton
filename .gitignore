@@ -1,25 +1,16 @@
-# Node.js / Next.js
+# node_modules
 node_modules/
 .next/
 out/
 build/
 dist/
-.turbo/
 
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-env/
-venv/
-.venv/
-ENV/
-*.egg-info/
-.pytest_cache/
-.coverage
-htmlcov/
+# Databases
+data/*.db
+data/*.db-shm
+data/*.db-wal
+*.db
+*.db-journal
 
 # Environment variables
 .env
@@ -28,31 +19,13 @@ htmlcov/
 .env.test.local
 .env.production.local
 
-# Large datasets and staging databases (Keep sample data)
-data/raw/*.csv
-data/raw/*.gz
-data/staging/*
-!data/staging/.gitkeep
-*.db
-*.sqlite
-*.sqlite3
-
-# Root raw data if present
-/other_challenge_data.csv
-/other_challenge_data.csv.gz
-
 # Logs
-logs/
-*.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-pnpm-debug.log*
+logs/
+*.log
 
-# OS & Editor
+# System files
 .DS_Store
 Thumbs.db
-.vscode/
-.idea/
-*.swp
-*.swo

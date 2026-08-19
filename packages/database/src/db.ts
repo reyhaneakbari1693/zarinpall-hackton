@@ -14,10 +14,11 @@ if (!fs.existsSync(dbDir)) {
 
 export const db = new Database(DB_PATH);
 
-// Enable WAL mode for high-throughput OLTP/OLAP concurrent writes
+// Enable WAL mode & busy timeout for high-concurrency production read/writes
 db.pragma('journal_mode = WAL');
 db.pragma('synchronous = NORMAL');
 db.pragma('temp_store = MEMORY');
+db.pragma('busy_timeout = 5000');
 
 // Initialize DuckDB Production OLAP Columnar Engine
 export const duckDbInstance = new duckdb.Database(':memory:');
