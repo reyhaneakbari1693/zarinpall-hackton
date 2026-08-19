@@ -1,0 +1,55 @@
+{
+  "name": "zarinpal",
+  "version": "1.0.0",
+  "description": "پلتفرم هوش تجاری و تصمیم‌گیری هوشمند پذیرندگان زرین‌پال (Zarinpal Merchant Intelligence Platform)",
+  "main": "apps/api/src/server.ts",
+  "scripts": {
+    "dev": "concurrently --names \"API,WEB\" -c \"blue,green\" \"npm run start:api\" \"npm run start:web\"",
+    "start:api": "tsx apps/api/src/server.ts",
+    "start:web": "next dev -p 3000",
+    "build": "next build",
+    "seed:sample": "tsx apps/worker/src/ingest.ts data/samples/sample_transactions.csv sample_job",
+    "seed:full": "tsx apps/worker/src/ingest.ts data/raw/other_challenge_data.csv full_job",
+    "test": "npx tsx --test tests/analytics.test.ts"
+  },
+  "keywords": [
+    "zarinpal",
+    "analytics",
+    "merchant",
+    "intelligence",
+    "persian"
+  ],
+  "author": "Google Deepmind Antigravity Pair Programmer",
+  "license": "MIT",
+  "dependencies": {
+    "@google/genai": "^2.18.0",
+    "better-sqlite3": "^13.0.3",
+    "clsx": "^2.1.1",
+    "cors": "^2.8.5",
+    "csv-parser": "^3.2.0",
+    "dotenv": "^16.4.7",
+    "duckdb": "^1.4.4",
+    "express": "^4.21.2",
+    "lucide-react": "^1.16.0",
+    "next": "^15.2.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "recharts": "^2.15.1",
+    "tailwind-merge": "^3.0.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.13.10",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "autoprefixer": "^10.5.4",
+    "concurrently": "^9.1.2",
+    "postcss": "^8.5.26",
+    "tailwindcss": "^3.4.19",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2"
+  }
+}
