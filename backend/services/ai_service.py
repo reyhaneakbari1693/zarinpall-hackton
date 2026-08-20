@@ -7,7 +7,7 @@ from backend.services.deep_analytics import get_rfm_segments, get_peer_benchmark
 # In-memory AI configuration store
 _ai_config = {
     "provider": "gemini",
-    "model_name": "gemini-2.5-flash",
+    "model_name": "gemini-2.0-flash",
     "api_key": os.environ.get("GEMINI_API_KEY", ""),
 }
 
@@ -26,7 +26,7 @@ async def _call_gemini(prompt: str) -> str | None:
     api_key = _ai_config.get("api_key")
     if not api_key:
         return None
-    model = _ai_config.get("model_name", "gemini-2.5-flash")
+    model = _ai_config.get("model_name", "gemini-2.0-flash")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
     payload = {"contents": [{"parts": [{"text": prompt}]}]}
     try:
@@ -59,7 +59,7 @@ async def _call_openai(prompt: str) -> str | None:
 
 
 async def _call_ollama(prompt: str) -> str | None:
-    model = _ai_config.get("model_name", "llama3")
+    model = _ai_config.get("model_name", "llama3.1:8b")
     base_url = _ai_config.get("api_key") or "http://localhost:11434"
     url = f"{base_url}/api/generate"
     payload = {"model": model, "prompt": prompt, "stream": False}
@@ -75,6 +75,7 @@ async def _call_ollama(prompt: str) -> str | None:
 
 async def process_chat(message: str, merchant_key: str = "M145") -> dict:
     import time
+    import datetime
 
     opportunities = get_merchant_opportunities(merchant_key)
     rfm = get_rfm_segments(merchant_key)
@@ -110,9 +111,10 @@ async def process_chat(message: str, merchant_key: str = "M145") -> dict:
     if llm_response:
         return {
             "id": f"msg_llm_{int(time.time() * 1000)}",
+            "reply": llm_response,
             "sender": "assistant",
             "text": llm_response,
-            "timestamp": __import__("datetime").datetime.now().isoformat(),
+            "timestamp": datetime.datetime.now().isoformat(),
             "structured_card": top_opp,
         }
 
@@ -120,34 +122,69 @@ async def process_chat(message: str, merchant_key: str = "M145") -> dict:
     prompt_lower = message.lower()
 
     if any(w in prompt_lower for w in ["افت", "درگاه", "خطا", "ریزش"]):
-        opp = next((o for o in opportunities if o["type"] == "PSP_FAILOVER_RISK"), top_opp)
+        opp = next((o for o in opportunities if "PSP" in o.get("type", "")), top_opp)
         if opp:
-            text = f"""تحلیل دستیار هوش مصنوعی مالی زرین‌پال:
+            title = opp.get("title_fa") or opp.get("title") or "گلوگاه افت تراکنش‌های درگاه"
+            obs = opp.get("observation_fa") or opp.get("observation") or "افت نرخ تراکنش‌ها"
+            ev = opp.get("evidence_fa") or "شواهد آماری تراکنش‌ها"
+            impact = opp.get("impact_fa") or opp.get("financial_impact_formatted") or "۰ ریال"
+            action = opp.get("action_fa") or opp.get("recommended_action") or "مسیردهی به درگاه پایدار"
+            trace = opp.get("traceability", {}).get("query_id", "QRY_PSP_2026")
 
-1. عنوان رخداد: افت نرخ موفقیت درگاه {opp['evidence'].get('culprit_psp', 'اصلی')}
-2. شواهد عددی: {opp['evidence'].get('failed_attempts', 0)} تراکنش ناموفق با نرخ {opp['evidence'].get('success_rate_percent', 0)}٪
-3. اثر مالی: {opp['financial_impact_formatted']} فروش از دست رفته
-4. اقدام پیشنهادی: {opp['recommended_action']}
-5. ردیابی‌پذیری: شناسه کوئری {opp['traceability']['query_id']}"""
-            return {"id": f"msg_{int(time.time()*1000)}", "sender": "assistant", "text": text, "timestamp": __import__("datetime").datetime.now().isoformat(), "structured_card": opp}
+            text = f"""تحلیل دستیار هوش تجاری مالی زرین‌پال:
+
+۱. عنوان رخداد: {title}
+۲. شواهد عددی: {ev}
+۳. اثر مالی: {impact} پتانسیل بهبود درآمد
+۴. اقدام پیشنهادی: {action}
+۵. ردیابی‌پذیری: مستندات کوئری {trace}"""
+            return {
+                "id": f"msg_{int(time.time()*1000)}",
+                "reply": text,
+                "sender": "assistant",
+                "text": text,
+                "timestamp": datetime.datetime.now().isoformat(),
+                "structured_card": opp
+            }
 
     if any(w in prompt_lower for w in ["مشتری", "وفادار", "ریزش", "rfm"]):
         champ = next((s for s in rfm if s["segment_id"] == "champions"), None)
         text = f"""تحلیل رفتارسنجی مشتریان (RFM):
 
-1. عنوان رخداد: بخش‌بندی خریداران
-2. شواهد عددی: {champ['customer_count'] if champ else 0} مشتری طلایی با ارزش {format_irr(champ['total_revenue_irr']) if champ else '۰ ریال'}
-3. اثر مالی: حفظ مشتریان وفادار ارزش قابل توجهی ایجاد می‌کند
-4. اقدام پیشنهادی: ارسال کد تخفیف اختصاصی برای مشتریان در معرض ریزش
-5. ردیابی‌پذیری: شناسه کوئری QRY_AI_RFM_2026"""
-        return {"id": f"msg_{int(time.time()*1000)}", "sender": "assistant", "text": text, "timestamp": __import__("datetime").datetime.now().isoformat(), "structured_card": None}
+۱. عنوان رخداد: بخش‌بندی خریداران و ارزش دوره عمر
+۲. شواهد عددی: {champ['customer_count'] if champ else 0} مشتری طلایی با ارزش {format_irr(champ['total_revenue_irr']) if champ else '۰ ریال'}
+۳. اثر مالی: حفظ مشتریان وفادار پایداری جریان نقدینگی را تضمین می‌کند
+۴. اقدام پیشنهادی: ارائه پشتیبانی VIP و ارسال کد تخفیف اختصاصی برای مشتریان در معرض ریزش
+۵. ردیابی‌پذیری: شناسه محاسباتی QRY_AI_RFM_2026"""
+        return {
+            "id": f"msg_{int(time.time()*1000)}",
+            "reply": text,
+            "sender": "assistant",
+            "text": text,
+            "timestamp": datetime.datetime.now().isoformat(),
+            "structured_card": None
+        }
 
-    # Default response
-    text = f"""درود! من دستیار هوشمند مالی پذیرندگان زرین‌پال هستم.
+    # Default 5-component response
+    title = top_opp.get("title_fa") or top_opp.get("title") if top_opp else "خلاصه وضعیت فروشگاه"
+    obs = top_opp.get("observation_fa") or top_opp.get("observation") if top_opp else "پایش شاخص‌های کلیدی پرداخت"
+    impact = top_opp.get("impact_fa") or top_opp.get("financial_impact_formatted") if top_opp else "۰ ریال"
+    action = top_opp.get("action_fa") or top_opp.get("recommended_action") if top_opp else "مشاهده داشبورد تحلیلی"
+    trace = top_opp.get("traceability", {}).get("query_id") if top_opp else "QRY_OVERVIEW_2026"
 
-1. عنوان رخداد: {top_opp['title'] if top_opp else 'بررسی وضعیت'}
-2. شواهد عددی: {top_opp['observation'] if top_opp else 'تحلیل شاخص‌ها'}
-3. اثر مالی: {top_opp['financial_impact_formatted'] if top_opp else '۰ ریال'}
-4. اقدام پیشنهادی: {top_opp['recommended_action'] if top_opp else 'مشاهده داشبورد'}
-5. ردیابی‌پذیری: شناسه {top_opp['traceability']['query_id'] if top_opp else 'QRY_OVERVIEW'}"""
-    return {"id": f"msg_{int(time.time()*1000)}", "sender": "assistant", "text": text, "timestamp": __import__("datetime").datetime.now().isoformat(), "structured_card": top_opp}
+    text = f"""درود! من دستیار هوشمند مالی و تصمیم‌گیری پذیرندگان زرین‌پال هستم.
+
+۱. عنوان رخداد: {title}
+۲. شواهد عددی: {obs}
+۳. اثر مالی: {impact}
+۴. اقدام پیشنهادی: {action}
+۵. ردیابی‌پذیری: شناسه منبع داده {trace}"""
+
+    return {
+        "id": f"msg_{int(time.time()*1000)}",
+        "reply": text,
+        "sender": "assistant",
+        "text": text,
+        "timestamp": datetime.datetime.now().isoformat(),
+        "structured_card": top_opp
+    }
