@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Calendar, ChevronDown, Check, ArrowLeft, Filter } from 'lucide-react';
+import { Calendar as CalendarIcon, ChevronDown, Check, ArrowLeft, ChevronRight, ChevronLeft, RotateCcw, Sparkles } from 'lucide-react';
 
 export interface DateRange {
   id: string;
@@ -18,6 +18,23 @@ const PRESET_RANGES: DateRange[] = [
   { id: 'ytd', label: 'سال ۱۴۰۳ تا امروز' },
 ];
 
+const PERSIAN_MONTHS = [
+  { id: 1, name: 'فروردین', days: 31 },
+  { id: 2, name: 'اردیبهشت', days: 31 },
+  { id: 3, name: 'خرداد', days: 31 },
+  { id: 4, name: 'تیر', days: 31 },
+  { id: 5, name: 'مرداد', days: 31 },
+  { id: 6, name: 'شهریور', days: 31 },
+  { id: 7, name: 'مهر', days: 30 },
+  { id: 8, name: 'آبان', days: 30 },
+  { id: 9, name: 'آذر', days: 30 },
+  { id: 10, name: 'دی', days: 30 },
+  { id: 11, name: 'بهمن', days: 30 },
+  { id: 12, name: 'اسفند', days: 29 },
+];
+
+const PERSIAN_YEARS = [1402, 1403, 1404];
+
 interface DateRangePickerProps {
   selectedRange: DateRange;
   onRangeChange: (range: DateRange) => void;
@@ -25,120 +42,266 @@ interface DateRangePickerProps {
 
 export function DateRangePicker({ selectedRange, onRangeChange }: DateRangePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [isCustomMode, setIsCustomMode] = useState(false);
-  const [customStart, setCustomStart] = useState('1403/01/01');
-  const [customEnd, setCustomEnd] = useState('1403/12/29');
+  const [isCalendarMode, setIsCalendarMode] = useState(false);
+
+  // Calendar State
+  const [selectedYear, setSelectedYear] = useState<number>(1403);
+  const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(3); // Tir (Month 4)
+  const [startDateStr, setStartDateStr] = useState<string | null>(null);
+  const [endDateStr, setEndDateStr] = useState<string | null>(null);
+
+  const currentMonth = PERSIAN_MONTHS[selectedMonthIdx];
 
   const handleSelectPreset = (range: DateRange) => {
-    setIsCustomMode(false);
+    setIsCalendarMode(false);
     onRangeChange(range);
     setIsOpen(false);
   };
 
-  const handleApplyCustom = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleDayClick = (day: number) => {
+    const formattedDate = `${selectedYear}/${String(currentMonth.id).padStart(2, '0')}/${String(day).padStart(2, '0')}`;
+    
+    if (!startDateStr || (startDateStr && endDateStr)) {
+      // First click: Select Start Date
+      setStartDateStr(formattedDate);
+      setEndDateStr(null);
+    } else {
+      // Second click: Select End Date
+      if (formattedDate < startDateStr) {
+        setEndDateStr(startDateStr);
+        setStartDateStr(formattedDate);
+      } else {
+        setEndDateStr(formattedDate);
+      }
+    }
+  };
+
+  const handleApplyCalendarRange = () => {
+    if (!startDateStr) return;
+    const finalEnd = endDateStr || startDateStr;
     onRangeChange({
       id: 'custom',
-      label: `${customStart} تا ${customEnd}`,
-      startDate: customStart,
-      endDate: customEnd,
+      label: `${startDateStr} تا ${finalEnd}`,
+      startDate: startDateStr,
+      endDate: finalEnd,
     });
     setIsOpen(false);
   };
 
+  const handlePrevMonth = () => {
+    if (selectedMonthIdx > 0) {
+      setSelectedMonthIdx(selectedMonthIdx - 1);
+    } else {
+      setSelectedMonthIdx(11);
+      setSelectedYear(selectedYear - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (selectedMonthIdx < 11) {
+      setSelectedMonthIdx(selectedMonthIdx + 1);
+    } else {
+      setSelectedMonthIdx(0);
+      setSelectedYear(selectedYear + 1);
+    }
+  };
+
+  const isDaySelected = (day: number) => {
+    const dStr = `${selectedYear}/${String(currentMonth.id).padStart(2, '0')}/${String(day).padStart(2, '0')}`;
+    return dStr === startDateStr || dStr === endDateStr;
+  };
+
+  const isDayInRange = (day: number) => {
+    if (!startDateStr || !endDateStr) return false;
+    const dStr = `${selectedYear}/${String(currentMonth.id).padStart(2, '0')}/${String(day).padStart(2, '0')}`;
+    return dStr > startDateStr && dStr < endDateStr;
+  };
+
   return (
     <div className="relative font-vazirmatn">
+      {/* Trigger Button */}
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition shadow-sm cursor-pointer"
+        className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition shadow-sm cursor-pointer"
       >
-        <Calendar className="w-4 h-4 text-zarinpal-blue" />
-        <span className="truncate max-w-[170px]">بازه: {selectedRange.label}</span>
+        <CalendarIcon className="w-4 h-4 text-zarinpal-blue" />
+        <span className="truncate max-w-[200px]">{selectedRange.label}</span>
         <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
       </button>
 
       {isOpen && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setIsOpen(false)} />
-          <div className="absolute left-0 mt-2 w-64 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl z-40 p-3 animate-fadeIn text-xs space-y-2">
+          <div className="absolute left-0 mt-2 w-80 sm:w-96 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl z-40 p-4 animate-fadeIn text-xs space-y-3">
             
-            <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800 flex justify-between items-center">
-              <span>انتخاب محدوده تحلیل</span>
-              <Calendar className="w-3.5 h-3.5" />
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
+              <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                <CalendarIcon className="w-4 h-4 text-zarinpal-blue" />
+                <span>انتخاب بازه زمانی تحلیل</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsCalendarMode(!isCalendarMode)}
+                className="text-[11px] font-bold text-zarinpal-blue hover:underline"
+              >
+                {isCalendarMode ? 'مشاهده بازه‌های آماده' : 'تقویم شمسی انتخابی'}
+              </button>
             </div>
 
-            {!isCustomMode ? (
+            {!isCalendarMode ? (
+              /* Quick Presets List */
               <div className="space-y-1">
                 {PRESET_RANGES.map((r) => (
                   <button
                     key={r.id}
                     type="button"
                     onClick={() => handleSelectPreset(r)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-right transition cursor-pointer ${
+                    className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-right transition cursor-pointer ${
                       selectedRange.id === r.id
-                        ? 'bg-blue-50 dark:bg-blue-500/10 text-zarinpal-blue font-bold'
+                        ? 'bg-blue-50 dark:bg-blue-500/10 text-zarinpal-blue font-extrabold shadow-sm'
                         : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
                     <span>{r.label}</span>
-                    {selectedRange.id === r.id && <Check className="w-3.5 h-3.5 text-zarinpal-blue" />}
+                    {selectedRange.id === r.id && <Check className="w-4 h-4 text-zarinpal-blue" />}
                   </button>
                 ))}
 
                 <button
                   type="button"
-                  onClick={() => setIsCustomMode(true)}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-right transition cursor-pointer pt-2 border-t border-slate-100 dark:border-slate-800 ${
-                    selectedRange.id === 'custom'
-                      ? 'text-zarinpal-blue font-bold'
-                      : 'text-slate-500 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
+                  onClick={() => setIsCalendarMode(true)}
+                  className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-right text-zarinpal-blue font-bold hover:bg-blue-50 dark:hover:bg-blue-900/20 transition pt-2 border-t border-slate-100 dark:border-slate-800 cursor-pointer"
                 >
-                  <span>بازه تاریخ دلخواه...</span>
+                  <span className="flex items-center gap-2">
+                    <Sparkles className="w-3.5 h-3.5 text-zarinpal-gold" />
+                    <span>انتخاب بازه تاریخ دلخواه از تقویم شمسی...</span>
+                  </span>
                   <ArrowLeft className="w-3.5 h-3.5" />
                 </button>
               </div>
             ) : (
-              <form onSubmit={handleApplyCustom} className="space-y-2.5 pt-1">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 mb-1">از تاریخ (شمسی):</label>
-                  <input
-                    type="text"
-                    value={customStart}
-                    onChange={(e) => setCustomStart(e.target.value)}
-                    placeholder="1403/01/01"
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-center outline-none focus:ring-2 focus:ring-zarinpal-blue"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 mb-1">تا تاریخ (شمسی):</label>
-                  <input
-                    type="text"
-                    value={customEnd}
-                    onChange={(e) => setCustomEnd(e.target.value)}
-                    placeholder="1403/12/29"
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-center outline-none focus:ring-2 focus:ring-zarinpal-blue"
-                  />
-                </div>
-
-                <div className="flex gap-1.5 pt-1">
+              /* Interactive Persian Hijri Solar Calendar Pop-up */
+              <div className="space-y-3.5 animate-fadeIn">
+                
+                {/* Month & Year Bar */}
+                <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-800/70 p-2 rounded-2xl border border-slate-200 dark:border-slate-700/60">
                   <button
                     type="button"
-                    onClick={() => setIsCustomMode(false)}
-                    className="flex-1 py-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-semibold"
+                    onClick={handleNextMonth}
+                    className="p-1.5 rounded-xl hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
+                    title="ماه بعد"
                   >
-                    بازگشت
+                    <ChevronRight className="w-4 h-4" />
                   </button>
+
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={selectedMonthIdx}
+                      onChange={(e) => setSelectedMonthIdx(Number(e.target.value))}
+                      className="bg-transparent font-extrabold text-slate-800 dark:text-slate-200 outline-none cursor-pointer"
+                    >
+                      {PERSIAN_MONTHS.map((m, idx) => (
+                        <option key={m.id} value={idx}>{m.name}</option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={selectedYear}
+                      onChange={(e) => setSelectedYear(Number(e.target.value))}
+                      className="bg-transparent font-bold text-slate-600 dark:text-slate-400 font-mono outline-none cursor-pointer"
+                    >
+                      {PERSIAN_YEARS.map((y) => (
+                        <option key={y} value={y}>{y}</option>
+                      ))}
+                    </select>
+                  </div>
+
                   <button
-                    type="submit"
-                    className="flex-1 py-1.5 rounded-lg bg-zarinpal-blue text-white text-[11px] font-bold hover:bg-blue-600 shadow-sm"
+                    type="button"
+                    onClick={handlePrevMonth}
+                    className="p-1.5 rounded-xl hover:bg-white dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
+                    title="ماه قبل"
                   >
-                    اعمال بازه
+                    <ChevronLeft className="w-4 h-4" />
                   </button>
                 </div>
-              </form>
+
+                {/* Persian Weekday Headers */}
+                <div className="grid grid-cols-7 text-center font-bold text-[11px] text-slate-400">
+                  <span>ش</span>
+                  <span>ی</span>
+                  <span>د</span>
+                  <span>س</span>
+                  <span>چ</span>
+                  <span>پ</span>
+                  <span>ج</span>
+                </div>
+
+                {/* Days Grid (1 to Month Days) */}
+                <div className="grid grid-cols-7 gap-1 text-center font-mono">
+                  {Array.from({ length: currentMonth.days }, (_, i) => i + 1).map((day) => {
+                    const selected = isDaySelected(day);
+                    const inRange = isDayInRange(day);
+
+                    return (
+                      <button
+                        key={day}
+                        type="button"
+                        onClick={() => handleDayClick(day)}
+                        className={`h-8 rounded-xl text-xs font-bold transition flex items-center justify-center cursor-pointer ${
+                          selected
+                            ? 'bg-zarinpal-blue text-white shadow-md shadow-blue-500/30 font-black'
+                            : inRange
+                            ? 'bg-blue-100 dark:bg-blue-900/40 text-zarinpal-blue font-bold rounded-none'
+                            : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {day}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Selected Range Display Status */}
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[11px] space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">از تاریخ:</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{startDateStr || 'انتخاب کنید'}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">تا تاریخ:</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{endDateStr || startDateStr || 'انتخاب کنید'}</span>
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStartDateStr(null);
+                      setEndDateStr(null);
+                    }}
+                    className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 transition"
+                    title="پاک کردن انتخاب"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleApplyCalendarRange}
+                    disabled={!startDateStr}
+                    className="flex-1 py-2.5 rounded-xl bg-zarinpal-blue hover:bg-blue-600 text-white text-xs font-extrabold shadow-md shadow-blue-500/25 transition disabled:opacity-40 cursor-pointer flex items-center justify-center gap-1.5"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>اعمال بازه انتخابی تقویم</span>
+                  </button>
+                </div>
+
+              </div>
             )}
 
           </div>

@@ -21,7 +21,8 @@ export default function MerchantLoginPage() {
     }
 
     setLoading(true);
-    const res = await login(username.trim(), password.trim());
+    // Explicitly enforce merchant role
+    const res = await login(username.trim(), password.trim(), 'merchant');
     if (!res.success) {
       setError(res.error || 'شناسه پذیرنده یا کلمه عبور وارد شده نادرست است.');
       setLoading(false);

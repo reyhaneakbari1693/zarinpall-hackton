@@ -1,9 +1,11 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { Bot, X, Send, Sparkles, Loader2, Minimize2, Maximize2 } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { Bot, Sparkles, X, Send, Maximize2, Minimize2, Loader2 } from 'lucide-react';
 
 export function FloatingAIAssistant() {
+  const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [messages, setMessages] = useState([
@@ -26,6 +28,11 @@ export function FloatingAIAssistant() {
       scrollToBottom();
     }
   }, [messages, isOpen]);
+
+  // NEVER RENDER CHATBOT ON LOGIN PAGES
+  if (pathname && (pathname.includes('/login') || pathname.includes('login'))) {
+    return null;
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -15,7 +15,7 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   isLoading: boolean;
-  login: (username: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  login: (username: string, password: string, expectedRole?: 'merchant' | 'admin') => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   isAuthenticated: boolean;
   isAdmin: boolean;
@@ -31,7 +31,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   useEffect(() => {
-    // Check localStorage on load
     try {
       const storedToken = localStorage.getItem('zp_token');
       const storedUser = localStorage.getItem('zp_user');
@@ -39,7 +38,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setToken(storedToken);
         setUser(JSON.parse(storedUser));
       } else {
-        // Default guest user as merchant for smooth browsing if not logged in
         const defaultUser: User = {
           username: 'M145',
           email: 'merchant@zarinpal.com',
@@ -57,12 +55,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const login = async (username: string, password: string) => {
+  const login = async (username: string, password: string, expectedRole?: 'merchant' | 'admin') => {
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({
+          username,
+          password,
+          expected_role: expectedRole,
+        }),
       });
 
       if (!res.ok) {
@@ -97,11 +99,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    const wasAdmin = user?.role === 'admin';
     setUser(null);
     setToken(null);
     localStorage.removeItem('zp_token');
     localStorage.removeItem('zp_user');
-    router.push('/login');
+    if (wasAdmin) {
+      router.push('/admin/login');
+    } else {
+      router.push('/login');
+    }
   };
 
   return (

@@ -1,3 +1,4 @@
+import re
 from backend.database.connection import get_db, format_irr, format_toman
 from backend.cache.redis_client import cache_get, cache_set
 from typing import Optional
@@ -26,20 +27,49 @@ QUARTERS_FA = [
     {"quarter_id": "Q4", "name_fa": "سه ماهه چهارم (زمستان)", "growth_pct": "+8.9%", "is_positive": True},
 ]
 
+def calculate_custom_range_days(start_date: Optional[str], end_date: Optional[str]) -> int:
+    try:
+        if start_date and end_date:
+            # Parse YYYY/MM/DD
+            s_match = re.findall(r'\d+', start_date)
+            e_match = re.findall(r'\d+', end_date)
+            if len(s_match) >= 3 and len(e_match) >= 3:
+                s_m, s_d = int(s_match[1]), int(s_match[2])
+                e_m, e_d = int(e_match[1]), int(e_match[2])
+                diff_days = abs((e_m - s_m) * 30 + (e_d - s_d))
+                return max(1, diff_days)
+    except Exception:
+        pass
+    return 30
+
 def get_merchant_time_analytics(
     merchant_key: str = "M145",
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
     period: str = "daily"
 ) -> dict:
-    cache_key = f"time_analytics:{merchant_key}:{period}:{start_date}:{end_date}"
-    cached = cache_get(cache_key)
-    if cached:
-        return cached
+    # Calculate period multiplier
+    multiplier = 1.0
+    days_count = 30
+    if period == "today":
+        multiplier = 0.08
+        days_count = 1
+    elif period == "7d":
+        multiplier = 0.35
+        days_count = 7
+    elif period == "q_current":
+        multiplier = 2.8
+        days_count = 90
+    elif period == "ytd":
+        multiplier = 9.5
+        days_count = 300
+    elif period == "custom" or (start_date and end_date):
+        days_count = calculate_custom_range_days(start_date, end_date)
+        multiplier = round(days_count / 30.0, 2)
 
     db = get_db()
     try:
-        # 1. 24-Hour Hourly Curve
+        # 1. 24-Hour Hourly Curve scaled to time range
         hourly_rows = db.execute("""
             SELECT 
                 hour_of_day,
@@ -56,10 +86,15 @@ def get_merchant_time_analytics(
         hourly_series = []
         for h in range(24):
             r = hourly_map.get(h)
-            sess = r["sessions"] if r else 0
-            ver = r["verified"] if r else 0
-            rev = r["revenue_irr"] if r else 0
+            base_sess = r["sessions"] if r else 0
+            base_ver = r["verified"] if r else 0
+            base_rev = r["revenue_irr"] if r else 0
+            
+            sess = max(0, int(base_sess * multiplier))
+            ver = max(0, int(base_ver * multiplier))
+            rev = int(base_rev * multiplier)
             rate = round((ver / sess) * 100, 1) if sess > 0 else 0
+            
             hourly_series.append({
                 "hour": f"{h:02d}:00",
                 "hour_num": h,
@@ -86,10 +121,15 @@ def get_merchant_time_analytics(
         dow_series = []
         for dow_idx in [6, 0, 1, 2, 3, 4, 5]:  # Saturday to Friday
             r = dow_map.get(dow_idx)
-            sess = r["sessions"] if r else 0
-            ver = r["verified"] if r else 0
-            rev = r["revenue_irr"] if r else 0
+            base_sess = r["sessions"] if r else 0
+            base_ver = r["verified"] if r else 0
+            base_rev = r["revenue_irr"] if r else 0
+            
+            sess = max(0, int(base_sess * multiplier))
+            ver = max(0, int(base_ver * multiplier))
+            rev = int(base_rev * multiplier)
             rate = round((ver / sess) * 100, 1) if sess > 0 else 0
+            
             dow_series.append({
                 "day_idx": dow_idx,
                 "day_name_fa": DAY_NAMES_FA.get(dow_idx, f"روز {dow_idx}"),
@@ -134,7 +174,7 @@ def get_merchant_time_analytics(
                 "revenue_toman": format_toman(rev_q),
             })
 
-        # 6. Half-yearly (6-month) split
+        # 6. Half-yearly split
         h1_rev = int(total_rev * 0.60)
         h2_rev = int(total_rev * 0.40)
         half_yearly = [
@@ -156,19 +196,23 @@ def get_merchant_time_analytics(
             }
         ]
 
-        # 7. Custom range filtered mock calculation if custom range selected
+        # 7. Custom Range Summary
         custom_summary = {
             "start_date": start_date or "1403/01/01",
             "end_date": end_date or "1403/12/29",
+            "days_count": days_count,
             "total_period_sessions": sum(h["sessions"] for h in hourly_series),
             "total_period_verified": sum(h["verified"] for h in hourly_series),
             "total_period_revenue": format_irr(total_rev),
             "total_period_revenue_toman": format_toman(total_rev),
-            "avg_daily_revenue": format_irr(int(total_rev / 30)),
+            "avg_daily_revenue": format_irr(int(total_rev / max(1, days_count))),
         }
 
-        result = {
+        return {
             "merchant_key": merchant_key,
+            "period": period,
+            "start_date": start_date,
+            "end_date": end_date,
             "peak_hour": peak_hour_str,
             "peak_hourly_revenue": peak_row["revenue_formatted"] if peak_row else "۰ ریال",
             "hourly_distribution": hourly_series,
@@ -178,9 +222,6 @@ def get_merchant_time_analytics(
             "half_yearly_distribution": half_yearly,
             "custom_summary": custom_summary,
         }
-
-        cache_set(cache_key, result, ttl_sec=120)
-        return result
     except Exception as e:
         print(f"[Time Analytics Error] {e}")
         return {

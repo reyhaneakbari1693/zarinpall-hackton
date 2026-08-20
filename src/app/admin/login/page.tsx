@@ -1,9 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { useAuth } from '../../../context/AuthContext';
-import { ShieldCheck, Lock, ArrowLeft, AlertCircle, Loader2, User } from 'lucide-react';
+import { ShieldCheck, ArrowLeft, AlertCircle, Loader2 } from 'lucide-react';
 import ThemeToggle from '../../../components/layout/ThemeToggle';
 
 export default function AdminLoginPage() {
@@ -22,7 +21,8 @@ export default function AdminLoginPage() {
     }
 
     setLoading(true);
-    const res = await login(username.trim(), password.trim());
+    // Explicitly enforce admin role
+    const res = await login(username.trim(), password.trim(), 'admin');
     if (!res.success) {
       setError(res.error || 'نام کاربری یا کلمه عبور مدیر سیستم نادرست است.');
       setLoading(false);
@@ -127,22 +127,6 @@ export default function AdminLoginPage() {
               )}
             </button>
           </form>
-
-          {/* Footer Security Note & Merchant Link */}
-          <div className="pt-4 border-t border-slate-800 text-center space-y-3">
-            <p className="text-[11px] text-slate-400 font-medium flex items-center justify-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-emerald-500" />
-              <span>محیط مدیریت ایزوله با پایش لاگ‌های امنیتی</span>
-            </p>
-
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-zarinpal-blue font-bold transition"
-            >
-              <User className="w-3.5 h-3.5" />
-              <span>ورود به پرتال پذیرندگان</span>
-            </Link>
-          </div>
         </div>
       </div>
     </div>

@@ -34,17 +34,11 @@ export default function TimeAnalyticsPage() {
   const [chartType, setChartType] = useState<ChartType>('area');
   const [selectedRange, setSelectedRange] = useState<DateRange>({ id: '30d', label: '۳۰ روز گذشته' });
 
-  // Custom date range state
-  const [startDate, setStartDate] = useState('1403/01/01');
-  const [endDate, setEndDate] = useState('1403/12/29');
-
-  const fetchTimeData = (period = activeTab, range = selectedRange, start = startDate, end = endDate) => {
+  const fetchTimeData = (period = activeTab, range = selectedRange) => {
     setLoading(true);
-    let url = `/api/analytics/time?period=${period}`;
-    if (period === 'custom') {
-      url += `&start_date=${encodeURIComponent(start)}&end_date=${encodeURIComponent(end)}`;
-    } else {
-      url += `&period=${range.id}`;
+    let url = `/api/analytics/time?period=${range.id}`;
+    if (range.id === 'custom' && range.startDate && range.endDate) {
+      url += `&start_date=${encodeURIComponent(range.startDate)}&end_date=${encodeURIComponent(range.endDate)}`;
     }
 
     fetch(url)
@@ -105,7 +99,12 @@ export default function TimeAnalyticsPage() {
         <div className="flex flex-wrap items-center gap-3">
           <DateRangePicker
             selectedRange={selectedRange}
-            onRangeChange={(range) => setSelectedRange(range)}
+            onRangeChange={(range) => {
+              setSelectedRange(range);
+              if (range.id === 'custom') {
+                setActiveTab('custom');
+              }
+            }}
           />
 
           <button
@@ -125,12 +124,12 @@ export default function TimeAnalyticsPage() {
           { id: 'daily', label: 'تحلیل روزانه (۲۴ ساعته)' },
           { id: 'monthly', label: 'توزیع هفتگی و روزهای هفته' },
           { id: 'seasonal', label: 'روند فصلی، ۳ ماهه و ۶ ماهه' },
-          { id: 'custom', label: 'بازه تاریخ دلخواه' },
+          { id: 'custom', label: 'بازه تاریخ انتخابی تقویم' },
         ].map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveTab(tab.id as any)}
-            className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition whitespace-nowrap ${
+            className={`px-5 py-2.5 rounded-2xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
               activeTab === tab.id
                 ? 'bg-zarinpal-blue text-white shadow-md shadow-blue-500/20'
                 : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -160,21 +159,21 @@ export default function TimeAnalyticsPage() {
               <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
                 <button
                   onClick={() => setChartType('area')}
-                  className={`p-1.5 rounded-lg text-xs font-bold transition ${chartType === 'area' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
+                  className={`p-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${chartType === 'area' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
                   title="نمودار مساحتی"
                 >
                   <AreaIcon className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => setChartType('bar')}
-                  className={`p-1.5 rounded-lg text-xs font-bold transition ${chartType === 'bar' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
+                  className={`p-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${chartType === 'bar' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
                   title="نمودار میله‌ای"
                 >
                   <BarChart3 className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => setChartType('line')}
-                  className={`p-1.5 rounded-lg text-xs font-bold transition ${chartType === 'line' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
+                  className={`p-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${chartType === 'line' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
                   title="نمودار خطی"
                 >
                   <LineChart className="w-4 h-4" />
@@ -241,21 +240,21 @@ export default function TimeAnalyticsPage() {
               <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
                 <button
                   onClick={() => setChartType('bar')}
-                  className={`p-1.5 rounded-lg text-xs font-bold transition ${chartType === 'bar' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
+                  className={`p-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${chartType === 'bar' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
                   title="نمودار میله‌ای"
                 >
                   <BarChart3 className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => setChartType('area')}
-                  className={`p-1.5 rounded-lg text-xs font-bold transition ${chartType === 'area' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
+                  className={`p-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${chartType === 'area' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
                   title="نمودار مساحتی"
                 >
                   <AreaIcon className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => setChartType('line')}
-                  className={`p-1.5 rounded-lg text-xs font-bold transition ${chartType === 'line' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
+                  className={`p-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${chartType === 'line' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
                   title="نمودار خطی"
                 >
                   <LineChart className="w-4 h-4" />
@@ -408,46 +407,24 @@ export default function TimeAnalyticsPage() {
           <Card className="shadow-xl space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">فیلتر بازه تاریخ دلخواه</h3>
-                <p className="text-xs text-slate-500">مشاهده نمودار و تجمیع شاخص‌ها در محدوده تاریخی مورد نظر</p>
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">تحلیل بازه انتخابی تقویم</h3>
+                <p className="text-xs text-slate-500">
+                  بازه فعال: <strong className="text-zarinpal-blue font-mono font-bold">{selectedRange.label}</strong> ({customSummary.days_count || 30} روز)
+                </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-500">از:</span>
-                  <input
-                    type="text"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    placeholder="1403/01/01"
-                    className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-center outline-none focus:ring-2 focus:ring-zarinpal-blue"
-                  />
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-500">تا:</span>
-                  <input
-                    type="text"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    placeholder="1403/12/29"
-                    className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-center outline-none focus:ring-2 focus:ring-zarinpal-blue"
-                  />
-                </div>
-
-                <button
-                  onClick={() => fetchTimeData('custom', selectedRange, startDate, endDate)}
-                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zarinpal-blue text-white text-xs font-bold hover:bg-blue-600 transition shadow-sm"
-                >
-                  <span>اعمال فیلتر تاریخ</span>
-                </button>
+              <div className="flex items-center gap-3">
+                <DateRangePicker
+                  selectedRange={selectedRange}
+                  onRangeChange={(range) => setSelectedRange(range)}
+                />
               </div>
             </div>
 
             {/* Custom Filter Result Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-1">
-                <span className="text-xs text-slate-500">کل سشن‌های بازه</span>
+                <span className="text-xs text-slate-500">کل سشن‌های بازه انتخابی</span>
                 <div className="text-xl font-bold text-slate-900 dark:text-slate-100 font-mono">
                   {customSummary.total_period_sessions ? Number(customSummary.total_period_sessions).toLocaleString('fa-IR') : '۰'}
                 </div>
@@ -469,14 +446,20 @@ export default function TimeAnalyticsPage() {
             </div>
 
             {/* Dynamic Chart for Custom Date Range */}
-            <div className="h-64 w-full pt-2" dir="ltr">
+            <div className="h-72 w-full pt-2" dir="ltr">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={hourly} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="colorCustomRange" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#10B981" stopOpacity={0.6} />
+                      <stop offset="95%" stopColor="#10B981" stopOpacity={0.0} />
+                    </linearGradient>
+                  </defs>
                   <CartesianGrid strokeDasharray="3 3" opacity={0.12} />
                   <XAxis dataKey="hour" tick={{ fontSize: 10 }} />
                   <YAxis tick={{ fontSize: 10 }} />
                   <Tooltip content={<CustomAreaTooltip />} />
-                  <Area type="monotone" dataKey="verified" name="پرداخت‌های موفق بازه" stroke="#10B981" fill="#10B981" fillOpacity={0.4} />
+                  <Area type="monotone" dataKey="verified" name="پرداخت‌های موفق بازه" stroke="#10B981" strokeWidth={2.5} fill="url(#colorCustomRange)" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
