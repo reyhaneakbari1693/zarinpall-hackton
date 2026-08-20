@@ -35,3 +35,6 @@ logs/
 # System files
 .DS_Store
 Thumbs.db
+
+
+./other_challenge_data.csv
