@@ -14,7 +14,12 @@ export default function OpportunitiesPage() {
 
   const fetchOpportunities = (range = selectedRange) => {
     setLoading(true);
-    fetch(`/api/opportunities?period=${range.id}`)
+    let url = `/api/opportunities?period=${range.id}`;
+    if (range.id === 'custom' && range.startDate && range.endDate) {
+      url += `&start_date=${encodeURIComponent(range.startDate)}&end_date=${encodeURIComponent(range.endDate)}`;
+    }
+
+    fetch(url)
       .then((res) => res.json())
       .then((data) => {
         setOpportunities(data.opportunities || []);

@@ -30,7 +30,12 @@ export default function CustomersPage() {
 
   const fetchRFM = (range = selectedRange) => {
     setLoading(true);
-    fetch(`/api/customers/rfm?period=${range.id}`)
+    let q = `period=${range.id}`;
+    if (range.id === 'custom' && range.startDate && range.endDate) {
+      q += `&start_date=${encodeURIComponent(range.startDate)}&end_date=${encodeURIComponent(range.endDate)}`;
+    }
+
+    fetch(`/api/customers/rfm?${q}`)
       .then((res) => res.json())
       .then((data) => {
         setSegments(data.segments || []);

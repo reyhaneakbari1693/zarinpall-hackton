@@ -25,11 +25,16 @@ export default function PaymentsPage() {
 
   const fetchPaymentsData = async (range = selectedRange) => {
     setLoading(true);
+    let q = `period=${range.id}`;
+    if (range.id === 'custom' && range.startDate && range.endDate) {
+      q += `&start_date=${encodeURIComponent(range.startDate)}&end_date=${encodeURIComponent(range.endDate)}`;
+    }
+
     try {
       const [fRes, pRes, rRes] = await Promise.all([
-        fetch(`/api/payments/funnel?period=${range.id}`).then((r) => r.json()),
-        fetch(`/api/payments/psp?period=${range.id}`).then((r) => r.json()),
-        fetch(`/api/payments/retry?period=${range.id}`).then((r) => r.json()),
+        fetch(`/api/payments/funnel?${q}`).then((r) => r.json()),
+        fetch(`/api/payments/psp?${q}`).then((r) => r.json()),
+        fetch(`/api/payments/retry?${q}`).then((r) => r.json()),
       ]);
 
       setFunnelData(fRes.funnel || []);

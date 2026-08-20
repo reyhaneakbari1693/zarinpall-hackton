@@ -1,9 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { useAuth } from '../../context/AuthContext';
-import { Zap, UserCheck, Lock, ArrowLeft, AlertCircle, Loader2, Shield } from 'lucide-react';
+import { Zap, UserCheck, ArrowLeft, AlertCircle, Loader2 } from 'lucide-react';
 import ThemeToggle from '../../components/layout/ThemeToggle';
 
 export default function MerchantLoginPage() {
@@ -127,22 +126,6 @@ export default function MerchantLoginPage() {
               )}
             </button>
           </form>
-
-          {/* Footer Security Note & Admin Link */}
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-center space-y-3">
-            <p className="text-[11px] text-slate-400 font-medium flex items-center justify-center gap-1.5">
-              <Lock className="w-3.5 h-3.5 text-emerald-500" />
-              <span>ارتباط امن با پروتکل رمزنگاری ۲۵۶ بیتی JWT</span>
-            </p>
-
-            <Link
-              href="/admin/login"
-              className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-zarinpal-gold font-bold transition"
-            >
-              <Shield className="w-3.5 h-3.5" />
-              <span>ورود به پرتال مدیران سیستم زرین‌پال</span>
-            </Link>
-          </div>
         </div>
       </div>
     </div>

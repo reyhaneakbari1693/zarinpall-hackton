@@ -1,13 +1,14 @@
 import os
 import json
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel
-from typing import Optional, Dict, Any, List
+from typing import Optional, List
+from backend.services.ai_agent_orchestrator import orchestrator, AgentConfig, MultiAgentSystemConfig
 
-router = APIRouter(prefix="/api/admin/ai", tags=["Admin AI Config"])
+router = APIRouter(prefix="/api/admin/ai", tags=["admin_ai"])
 
-CONFIG_PATH = os.path.join(os.path.dirname(__file__), "../../data/ai_config.json")
+CONFIG_FILE = os.path.join(os.path.dirname(__file__), "..", "..", "data", "ai_config.json")
 
 DEFAULT_CONFIG = {
     "provider": "gemini",
@@ -18,78 +19,100 @@ DEFAULT_CONFIG = {
     "temperature": 0.3,
     "max_tokens": 1024,
     "system_prompt": "شما تحلیل‌گر هوش تجاری ارشد پلتفرم زرین‌پال هستید. پاسخ‌های دقیق، شفاف و مستند به زبان فارسی ارائه دهید.",
-    "is_configured": False,
-    "available_models": ["gemini-2.0-flash", "gemini-1.5-pro", "gemini-2.0-flash-lite"]
+    "available_models": ["gemini-2.0-flash", "gemini-1.5-pro", "gemini-2.0-flash-lite"],
+    "is_configured": True,
+    # Backup Agent Configuration
+    "backup_agent": {
+        "provider": "openai",
+        "model": "gpt-4o-mini",
+        "api_key": "",
+        "models_url": "https://api.openai.com/v1/models",
+        "base_url": "https://api.openai.com/v1",
+        "token_limit": 10000,
+        "is_enabled": True,
+    },
+    "auto_failover_on_token_limit": True,
 }
 
 def load_ai_config() -> dict:
-    if os.path.exists(CONFIG_PATH):
+    if os.path.exists(CONFIG_FILE):
         try:
-            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
-                return json.load(f)
+            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                return {**DEFAULT_CONFIG, **json.load(f)}
         except Exception:
-            pass
-    cfg = DEFAULT_CONFIG.copy()
-    if os.getenv("GEMINI_API_KEY"):
-        cfg["api_key"] = os.getenv("GEMINI_API_KEY")
-        cfg["is_configured"] = True
-    return cfg
+            return DEFAULT_CONFIG.copy()
+    return DEFAULT_CONFIG.copy()
 
-def save_ai_config(cfg: dict) -> dict:
-    os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
-    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+def save_ai_config(cfg: dict):
+    os.makedirs(os.path.dirname(CONFIG_FILE), exist_ok=True)
+    with open(CONFIG_FILE, "w", encoding="utf-8") as f:
         json.dump(cfg, f, ensure_ascii=False, indent=2)
-    return cfg
 
 class AIConfigModel(BaseModel):
-    provider: str
-    model: str
-    api_key: Optional[str] = ""
-    models_url: Optional[str] = ""
-    base_url: Optional[str] = ""
-    temperature: Optional[float] = 0.3
-    max_tokens: Optional[int] = 1024
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    api_key: Optional[str] = None
+    models_url: Optional[str] = None
+    base_url: Optional[str] = None
+    temperature: Optional[float] = None
+    max_tokens: Optional[int] = None
     system_prompt: Optional[str] = None
     available_models: Optional[List[str]] = None
+    backup_provider: Optional[str] = None
+    backup_model: Optional[str] = None
+    backup_api_key: Optional[str] = None
+    auto_failover_enabled: Optional[bool] = None
 
 @router.get("/config")
 def get_config():
     cfg = load_ai_config()
-    masked_key = ""
-    if cfg.get("api_key"):
-        k = cfg["api_key"]
-        masked_key = k[:6] + "..." + k[-4:] if len(k) > 10 else "******"
-    
+    raw_key = cfg.get("api_key", "")
+    masked_key = f"...{raw_key[-4:]}" if len(raw_key) > 6 else ("****" if raw_key else "")
+    backup_key = cfg.get("backup_agent", {}).get("api_key", "")
+    masked_backup_key = f"...{backup_key[-4:]}" if len(backup_key) > 6 else ("****" if backup_key else "")
+
     return {
-        "provider": cfg.get("provider", "gemini"),
-        "model": cfg.get("model", "gemini-2.0-flash"),
+        **cfg,
         "masked_api_key": masked_key,
-        "models_url": cfg.get("models_url", "https://generativelanguage.googleapis.com/v1beta/models"),
-        "base_url": cfg.get("base_url", ""),
-        "temperature": cfg.get("temperature", 0.3),
-        "max_tokens": cfg.get("max_tokens", 1024),
-        "system_prompt": cfg.get("system_prompt", DEFAULT_CONFIG["system_prompt"]),
-        "is_configured": bool(cfg.get("api_key") or cfg.get("provider") == "ollama"),
-        "available_models": cfg.get("available_models", DEFAULT_CONFIG["available_models"]),
+        "backup_agent": {
+            **cfg.get("backup_agent", {}),
+            "masked_api_key": masked_backup_key
+        },
+        "failover_stats": {
+            "failover_count": orchestrator.config.failover_count,
+            "last_failover_reason": orchestrator.config.last_failover_reason,
+            "is_failover_active": orchestrator.config.auto_failover_enabled,
+        }
     }
 
 @router.post("/config")
 def update_config(model: AIConfigModel):
     existing = load_ai_config()
+    new_key = model.api_key if (model.api_key and not model.api_key.startswith("...")) else existing.get("api_key", "")
+    new_backup_key = model.backup_api_key if (model.backup_api_key and not model.backup_api_key.startswith("...")) else existing.get("backup_agent", {}).get("api_key", "")
+
     new_cfg = {
-        "provider": model.provider,
-        "model": model.model,
-        "api_key": model.api_key if model.api_key and not model.api_key.startswith("...") else existing.get("api_key", ""),
+        **existing,
+        "provider": model.provider or existing.get("provider", "gemini"),
+        "model": model.model or existing.get("model", "gemini-2.0-flash"),
+        "api_key": new_key,
         "models_url": model.models_url or existing.get("models_url", ""),
         "base_url": model.base_url or "",
         "temperature": model.temperature or 0.3,
         "max_tokens": model.max_tokens or 1024,
         "system_prompt": model.system_prompt or DEFAULT_CONFIG["system_prompt"],
         "available_models": model.available_models or existing.get("available_models", DEFAULT_CONFIG["available_models"]),
+        "auto_failover_on_token_limit": model.auto_failover_enabled if model.auto_failover_enabled is not None else existing.get("auto_failover_on_token_limit", True),
+        "backup_agent": {
+            "provider": model.backup_provider or existing.get("backup_agent", {}).get("provider", "openai"),
+            "model": model.backup_model or existing.get("backup_agent", {}).get("model", "gpt-4o-mini"),
+            "api_key": new_backup_key,
+            "is_enabled": True
+        },
         "is_configured": True,
     }
     save_ai_config(new_cfg)
-    return {"status": "success", "message": "پیکربندی هوش مصنوعی با موفقیت ذخیره شد."}
+    return {"status": "success", "message": "پیکربندی هوش مصنوعی و ایجنت پشتیبان با موفقیت ذخیره شد."}
 
 class FetchModelsRequest(BaseModel):
     provider: str
@@ -107,7 +130,6 @@ async def fetch_models_from_url(req: FetchModelsRequest):
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             if req.provider == "gemini":
-                # Google Gemini List Models API
                 target_url = f"{url}?key={api_key}" if "?" not in url else f"{url}&key={api_key}"
                 res = await client.get(target_url)
                 if res.status_code == 200:

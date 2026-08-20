@@ -1,3 +1,6 @@
+'use client';
+
+import { usePathname } from 'next/navigation';
 import AppSidebar from '../../components/layout/AppSidebar';
 
 export default function AdminLayout({
@@ -5,6 +8,13 @@ export default function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const pathname = usePathname();
+  const isLoginPage = pathname === '/admin/login';
+
+  if (isLoginPage) {
+    return <>{children}</>;
+  }
+
   return (
     <div className="min-h-screen flex bg-slate-100 dark:bg-slate-950">
       <AppSidebar role="admin" />

@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Settings, Bot, Key, Save, ShieldAlert, Cpu, Sparkles, CheckCircle2, AlertCircle, Loader2, Play, RefreshCw, Globe } from 'lucide-react';
+import { Settings, Bot, Key, Save, ShieldAlert, Cpu, Sparkles, CheckCircle2, AlertCircle, Loader2, Play, RefreshCw, Globe, Layers, ArrowRightLeft } from 'lucide-react';
 import { Card } from '../../../components/ui/Card';
 
 export default function AdminSettingsPage() {
+  // Primary Agent State
   const [provider, setProvider] = useState('gemini');
   const [model, setModel] = useState('gemini-2.0-flash');
   const [modelsList, setModelsList] = useState<string[]>(['gemini-2.0-flash', 'gemini-1.5-pro', 'gemini-2.0-flash-lite']);
@@ -13,6 +14,13 @@ export default function AdminSettingsPage() {
   const [baseUrl, setBaseUrl] = useState('');
   const [temperature, setTemperature] = useState(0.3);
   const [systemPrompt, setSystemPrompt] = useState('شما تحلیل‌گر هوش تجاری ارشد پلتفرم زرین‌پال هستید. پاسخ‌های دقیق، شفاف و مستند به زبان فارسی ارائه دهید.');
+
+  // Backup Agent State (Failover)
+  const [backupProvider, setBackupProvider] = useState('openai');
+  const [backupModel, setBackupModel] = useState('gpt-4o-mini');
+  const [backupApiKey, setBackupApiKey] = useState('');
+  const [autoFailoverEnabled, setAutoFailoverEnabled] = useState(true);
+  const [failoverStats, setFailoverStats] = useState<any>(null);
 
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -40,6 +48,15 @@ export default function AdminSettingsPage() {
         if (data.available_models && data.available_models.length > 0) {
           setModelsList(data.available_models);
         }
+
+        // Backup Agent Config
+        if (data.backup_agent) {
+          setBackupProvider(data.backup_agent.provider || 'openai');
+          setBackupModel(data.backup_agent.model || 'gpt-4o-mini');
+          setBackupApiKey(data.backup_agent.masked_api_key || '');
+        }
+        setAutoFailoverEnabled(data.auto_failover_on_token_limit ?? true);
+        setFailoverStats(data.failover_stats || null);
       }
     } catch (e) {
       console.error(e);
@@ -74,7 +91,6 @@ export default function AdminSettingsPage() {
     }
   };
 
-  // Fetch models directly from provider URL
   const handleFetchModelsFromUrl = async () => {
     setIsFetchingModels(true);
     setModelsFetchMessage(null);
@@ -124,11 +140,15 @@ export default function AdminSettingsPage() {
           temperature,
           system_prompt: systemPrompt,
           available_models: modelsList,
+          backup_provider: backupProvider,
+          backup_model: backupModel,
+          backup_api_key: backupApiKey,
+          auto_failover_enabled: autoFailoverEnabled,
         }),
       });
 
       if (res.ok) {
-        setSaveMessage('پیکربندی هوش مصنوعی با موفقیت ذخیره شد.');
+        setSaveMessage('پیکربندی هوش مصنوعی و ایجنت پشتیبان با موفقیت ذخیره شد.');
         setTimeout(() => setSaveMessage(null), 3500);
       }
     } catch (e) {
@@ -177,10 +197,10 @@ export default function AdminSettingsPage() {
       <div className="border-b border-slate-200 dark:border-slate-800 pb-5">
         <h1 className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
           <Settings className="w-6 h-6 text-zarinpal-blue" />
-          <span>پیکربندی هسته هوش مصنوعی (AI Engine Production Settings)</span>
+          <span>پیکربندی هسته هوش مصنوعی و ایجنت پشتیبان (Multi-Agent Failover)</span>
         </h1>
         <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
-          تنظیمات ارتباطی با سرویس‌های هوش مصنوعی (Google Gemini SDK، OpenAI API و سرورهای لوکال Ollama) جهت تحلیل هوشمند داده‌های پذیرندگان
+          تنظیم ارائه‌دهنده اصلی و پشتیبان هوش مصنوعی (Google Gemini، OpenAI و Ollama) جهت تضمین پایداری، ادامه پردازش پس از قطعی و سوئیچ خودکار در صورت اتمام توکن
         </p>
       </div>
 
@@ -190,16 +210,16 @@ export default function AdminSettingsPage() {
         <Card className="lg:col-span-2 shadow-xl space-y-6">
           <div className="flex items-center gap-2 mb-2">
             <Cpu className="w-5 h-5 text-zarinpal-gold" />
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">انتخاب مدل و ارائه‌دهنده فعال</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">۱. ایجنت اصلی (Primary AI Agent)</h2>
           </div>
 
           <form onSubmit={handleSave} className="space-y-6">
             {/* Provider Tabs */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
-                { id: 'gemini', label: 'Google Gemini SDK', desc: 'مدل استاندارد و رسمی جمینای (توصیه‌شده)' },
+                { id: 'gemini', label: 'Google Gemini SDK', desc: 'مدل استاندارد و رسمی جمینای (اصلی)' },
                 { id: 'openai', label: 'OpenAI API', desc: 'مدل‌های سری GPT-4o و O1' },
-                { id: 'ollama', label: 'Local Ollama', desc: 'اجرای لوکال بدون نیاز به اینترنت (Llama 3)' },
+                { id: 'ollama', label: 'Local Ollama', desc: 'اجرای لوکال بدون نیاز به اینترنت' },
               ].map((p) => (
                 <label
                   key={p.id}
@@ -260,7 +280,7 @@ export default function AdminSettingsPage() {
             {/* Model Selector based on fetched models */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">انتخاب مدل (Model Identifier)</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">انتخاب مدل ایجنت اصلی</label>
                 <select
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
@@ -292,7 +312,7 @@ export default function AdminSettingsPage() {
             {/* API Key or Base URL */}
             {provider !== 'ollama' ? (
               <div className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">کلید دسترسی (API Key)</label>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">کلید دسترسی ایجنت اصلی (API Key)</label>
                 <div className="relative">
                   <Key className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                   <input
@@ -319,15 +339,69 @@ export default function AdminSettingsPage() {
               </div>
             )}
 
-            {/* System Instruction */}
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">دستورالعمل سیستم (System Prompt)</label>
-              <textarea
-                value={systemPrompt}
-                onChange={(e) => setSystemPrompt(e.target.value)}
-                rows={3}
-                className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 outline-none leading-relaxed"
-              />
+            {/* Backup Agent Section (Failover) */}
+            <div className="p-5 rounded-3xl bg-amber-500/5 border border-amber-500/20 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <ArrowRightLeft className="w-5 h-5 text-zarinpal-gold" />
+                  <h3 className="font-extrabold text-xs text-slate-900 dark:text-slate-100">
+                    ۲. ایجنت بکاپ و پشتیبان اضطراری (Backup Agent Failover)
+                  </h3>
+                </div>
+
+                <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={autoFailoverEnabled}
+                    onChange={(e) => setAutoFailoverEnabled(e.target.checked)}
+                    className="rounded text-zarinpal-gold focus:ring-zarinpal-gold"
+                  />
+                  <span>فعال‌سازی سوئیچ خودکار در صورت اتمام توکن</span>
+                </label>
+              </div>
+
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                در صورتی که توکن‌های ایجنت اول به پایان برسد یا خطای محدودیت کوئری (HTTP 429) دریافت شود، سیستم بلافاصله و بدون وقفه پردازش را به ایجنت بکاپ زیر واگذار می‌کند.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">سرویس بکاپ:</label>
+                  <select
+                    value={backupProvider}
+                    onChange={(e) => setBackupProvider(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs"
+                  >
+                    <option value="openai">OpenAI</option>
+                    <option value="gemini">Google Gemini (کلید دوم)</option>
+                    <option value="ollama">Ollama لوکال</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">مدل بکاپ:</label>
+                  <input
+                    type="text"
+                    value={backupModel}
+                    onChange={(e) => setBackupModel(e.target.value)}
+                    placeholder="gpt-4o-mini"
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono text-left"
+                    dir="ltr"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">کلید API بکاپ:</label>
+                  <input
+                    type="password"
+                    value={backupApiKey}
+                    onChange={(e) => setBackupApiKey(e.target.value)}
+                    placeholder="sk-..."
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono text-left"
+                    dir="ltr"
+                  />
+                </div>
+              </div>
             </div>
 
             {/* Action Buttons */}
@@ -338,7 +412,7 @@ export default function AdminSettingsPage() {
                 className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-zarinpal-blue hover:bg-blue-600 text-white font-bold text-xs shadow-md shadow-blue-500/25 transition disabled:opacity-50"
               >
                 {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                <span>ذخیره پیکربندی</span>
+                <span>ذخیره پیکربندی ایجنت‌ها</span>
               </button>
 
               <button
@@ -361,7 +435,7 @@ export default function AdminSettingsPage() {
           </form>
         </Card>
 
-        {/* Live Test Results & Info Card */}
+        {/* Live Test Results & Checkpointing Info Card */}
         <div className="space-y-6">
           <Card className="shadow-xl space-y-4">
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -395,13 +469,14 @@ export default function AdminSettingsPage() {
             )}
           </Card>
 
+          {/* Checkpoint & Resumability Feature Card */}
           <Card className="shadow-xl bg-slate-900 text-white border-none space-y-3">
-            <h4 className="font-bold text-xs flex items-center gap-1.5 text-zarinpal-gold">
-              <ShieldAlert className="w-4 h-4" />
-              <span>محرمانگی و امنیت سازمانی</span>
+            <h4 className="font-bold text-xs flex items-center gap-1.5 text-emerald-400">
+              <Layers className="w-4 h-4" />
+              <span>مکانیزم ذخیره وضعیت و ادامه کار (Zero Token Waste)</span>
             </h4>
             <p className="text-[11px] text-slate-300 leading-relaxed">
-              کلیدهای API در فایل‌های دیتابیس امن و انکریپت‌شده سرور ذخیره می‌شوند و هرگز به سمت کلاینت یا مرورگر پذیرنده ارسال نخواهند شد.
+              تمامی گام‌های تحلیلی ایجنت دارای مکانیزم Checkpointing هستند. در صورت قطعی اتصال در میانه تحلیل، پس از برقراری مجدد اتصال، پردازش دقیقاً از همان گام قطع‌شده ادامه می‌یابد و هیچ توکن اضافی برای مراحل تکمیل‌شده قبلی مصرف نخواهد شد.
             </p>
           </Card>
         </div>
