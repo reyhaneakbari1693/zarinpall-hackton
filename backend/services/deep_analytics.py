@@ -202,6 +202,10 @@ def get_retry_journey(
         db.close()
 
 
+get_retry_intelligence = get_retry_journey
+
+
+
 def get_rfm_segments(
     merchant_key: str,
     period: str = "30d",
