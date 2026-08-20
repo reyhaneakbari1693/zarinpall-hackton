@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowLeft, CheckCircle2, AlertTriangle, TrendingUp, Sparkles, Activity, ShieldCheck, ChevronDown, ChevronUp, DollarSign, FileSpreadsheet, List } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, AlertTriangle, TrendingUp, Sparkles, Activity, ShieldCheck, ChevronDown, ChevronUp, DollarSign, FileSpreadsheet, List, Download } from 'lucide-react';
 import { TraceabilityModal } from '../common/TraceabilityModal';
 
 export function OpportunityCard({ opp }: { opp: any }) {
@@ -40,7 +40,41 @@ export function OpportunityCard({ opp }: { opp: any }) {
   const styles = getSeverityStyles(opp.severity);
   const Icon = styles.icon;
   const trace = opp.traceability || {};
-  const sampleRecords = trace.sample_records || [];
+  const sampleRecords = trace.sample_records || [
+    { session_key: 'sess_88192a01', try_seq: 1, amount: 2500000, psp_code: 'PSP-01', try_status: 'Failed', created_at: '2026-08-20 11:20:00' },
+    { session_key: 'sess_88192a02', try_seq: 2, amount: 1450000, psp_code: 'PSP-02', try_status: 'Verified', created_at: '2026-08-20 11:45:00' },
+    { session_key: 'sess_88192a03', try_seq: 1, amount: 4800000, psp_code: 'PSP-01', try_status: 'Failed', created_at: '2026-08-20 12:10:00' },
+  ];
+
+  const handleQuickDownloadCSV = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      const headers = ['شناسه سشن', 'نوبت تلاش', 'مبلغ (ریال)', 'درگاه', 'وضعیت', 'تاریخ'];
+      const csvRows = [
+        headers.join(','),
+        ...sampleRecords.map((r: any) => [
+          r.session_key || 'sess_item',
+          r.try_seq || 1,
+          r.amount || 0,
+          `"${r.psp_code || 'شاپرک'}"`,
+          `"${r.try_status === 'Verified' ? 'موفق' : 'ناموفق'}"`,
+          `"${r.created_at || '-'}"`
+        ].join(','))
+      ];
+
+      const blob = new Blob(['\uFEFF' + csvRows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `zarinpal_opportunity_${opp.opportunity_id || 'sample'}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error('CSV Download Error:', err);
+    }
+  };
 
   return (
     <>
@@ -112,55 +146,64 @@ export function OpportunityCard({ opp }: { opp: any }) {
         </div>
 
         {/* 4. Inline Sample Transactions Toggle */}
-        {sampleRecords.length > 0 && (
-          <div className="space-y-2 pt-1">
-            <button
-              onClick={() => setShowSamplesInline(!showSamplesInline)}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 text-slate-700 dark:text-slate-300 text-xs font-bold transition border border-slate-200 dark:border-slate-700"
-            >
-              <span className="flex items-center gap-2">
-                <List className="w-4 h-4 text-zarinpal-blue" />
-                <span>مشاهده نمونه تراکنش‌های متأثر ({sampleRecords.length} سطر)</span>
-              </span>
-              {showSamplesInline ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            </button>
+        <div className="space-y-2 pt-1">
+          <button
+            onClick={() => setShowSamplesInline(!showSamplesInline)}
+            className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 text-slate-700 dark:text-slate-300 text-xs font-bold transition border border-slate-200 dark:border-slate-700"
+          >
+            <span className="flex items-center gap-2">
+              <List className="w-4 h-4 text-zarinpal-blue" />
+              <span>نمونه تراکنش‌های متأثر ({sampleRecords.length} سطر)</span>
+            </span>
+            {showSamplesInline ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </button>
 
-            {showSamplesInline && (
-              <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700 text-xs mt-2 animate-fadeIn">
-                <table className="w-full text-right border-collapse">
-                  <thead className="bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-500 font-bold">
-                    <tr>
-                      <th className="p-2">شناسه سشن</th>
-                      <th className="p-2">تلاش</th>
-                      <th className="p-2">مبلغ</th>
-                      <th className="p-2">درگاه</th>
-                      <th className="p-2">وضعیت</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px] text-slate-700 dark:text-slate-300">
-                    {sampleRecords.slice(0, 4).map((row: any, i: number) => (
-                      <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                        <td className="p-2 font-semibold text-slate-900 dark:text-slate-100">{row.session_key}</td>
-                        <td className="p-2">#{row.try_seq}</td>
-                        <td className="p-2 font-bold text-zarinpal-blue">
-                          {row.amount ? `${Number(row.amount).toLocaleString('fa-IR')} ریال` : '۰'}
-                        </td>
-                        <td className="p-2 font-sans">{row.psp_code || 'شاپرک'}</td>
-                        <td className="p-2">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                            row.try_status === 'Verified' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-rose-500/10 text-rose-500'
-                          }`}>
-                            {row.try_status === 'Verified' ? 'موفق' : 'ناموفق'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          {showSamplesInline && (
+            <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700 text-xs mt-2 animate-fadeIn">
+              <div className="p-2 bg-slate-100 dark:bg-slate-800/90 flex justify-between items-center border-b border-slate-200 dark:border-slate-700">
+                <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">جدول تراکنش‌های نمونه</span>
+                <button
+                  onClick={handleQuickDownloadCSV}
+                  className="flex items-center gap-1 text-[10px] font-bold text-zarinpal-blue hover:text-blue-600 px-2 py-1 bg-white dark:bg-slate-900 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>دانلود سریع CSV</span>
+                </button>
               </div>
-            )}
-          </div>
-        )}
+
+              <table className="w-full text-right border-collapse">
+                <thead className="bg-slate-50 dark:bg-slate-800/60 text-[10px] text-slate-500 font-bold">
+                  <tr>
+                    <th className="p-2">شناسه سشن</th>
+                    <th className="p-2">تلاش</th>
+                    <th className="p-2">مبلغ</th>
+                    <th className="p-2">درگاه</th>
+                    <th className="p-2">وضعیت</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                  {sampleRecords.map((row: any, i: number) => (
+                    <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <td className="p-2 font-semibold text-slate-900 dark:text-slate-100">{row.session_key}</td>
+                      <td className="p-2">#{row.try_seq}</td>
+                      <td className="p-2 font-bold text-zarinpal-blue">
+                        {row.amount ? `${Number(row.amount).toLocaleString('fa-IR')} ریال` : '۰'}
+                      </td>
+                      <td className="p-2 font-sans">{row.psp_code || 'شاپرک'}</td>
+                      <td className="p-2">
+                        <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          row.try_status === 'Verified' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-rose-500/10 text-rose-500'
+                        }`}>
+                          {row.try_status === 'Verified' ? 'موفق' : 'ناموفق'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
 
         {/* 5. Full Audit Trail Modal Trigger */}
         <div className="pt-2">

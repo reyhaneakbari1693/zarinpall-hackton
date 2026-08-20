@@ -1,37 +1,30 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useAuth } from '../../context/AuthContext';
-import { Zap, ShieldCheck, UserCheck, Lock, ArrowLeft, AlertCircle, Loader2 } from 'lucide-react';
+import { Zap, UserCheck, Lock, ArrowLeft, AlertCircle, Loader2, Shield } from 'lucide-react';
 import ThemeToggle from '../../components/layout/ThemeToggle';
 
-export default function LoginPage() {
+export default function MerchantLoginPage() {
   const { login } = useAuth();
-  const [roleTab, setRoleTab] = useState<'merchant' | 'admin'>('merchant');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const handleTabChange = (role: 'merchant' | 'admin') => {
-    setRoleTab(role);
-    setError(null);
-    setUsername('');
-    setPassword('');
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     if (!username.trim() || !password.trim()) {
-      setError('لطفاً نام کاربری و کلمه عبور را وارد نمایید.');
+      setError('لطفاً شناسه پذیرنده و کلمه عبور را وارد نمایید.');
       return;
     }
 
     setLoading(true);
-    const res = await login(username, password);
+    const res = await login(username.trim(), password.trim());
     if (!res.success) {
-      setError(res.error || 'نام کاربری یا کلمه عبور وارد شده نادرست است.');
+      setError(res.error || 'شناسه پذیرنده یا کلمه عبور وارد شده نادرست است.');
       setLoading(false);
     }
   };
@@ -44,58 +37,35 @@ export default function LoginPage() {
       </div>
 
       {/* Background Glow */}
-      <div className="absolute -top-40 -right-40 w-96 h-96 bg-zarinpal-gold/10 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-zarinpal-blue/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -top-40 -right-40 w-96 h-96 bg-zarinpal-blue/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
 
       <div className="w-full max-w-md space-y-8 z-10 animate-fadeIn">
         {/* Brand Header */}
         <div className="text-center space-y-3">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-tr from-zarinpal-gold to-yellow-500 shadow-xl shadow-yellow-500/20 mb-2">
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-tr from-zarinpal-blue to-blue-600 shadow-xl shadow-blue-500/20 mb-2">
             <Zap className="w-9 h-9 text-white" />
           </div>
-          <h2 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
-            سامانه هوش تجاری زرین‌پال
-          </h2>
+          <h1 className="text-2xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
+            ورود به پرتال پذیرندگان زرین‌پال
+          </h1>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            ورود امن به پنل تصمیم‌گیری هوشمند پذیرندگان و مدیریت پلتفرم
+            سامانه تصمیم‌گیری هوشمند، تحلیل فروش و نرخ تبدیل درگاه پرداخت
           </p>
         </div>
 
         {/* Login Card */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
           
-          {/* Role Switcher Tabs */}
-          <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-2xl">
-            <button
-              type="button"
-              onClick={() => handleTabChange('merchant')}
-              className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                roleTab === 'merchant'
-                  ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-md'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-              }`}
-            >
-              <UserCheck className="w-4 h-4" />
-              <span>ورود پذیرنده</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleTabChange('admin')}
-              className={`flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                roleTab === 'admin'
-                  ? 'bg-white dark:bg-slate-900 text-zarinpal-gold shadow-md'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>ورود ادمین زرین‌پال</span>
-            </button>
+          {/* Badge */}
+          <div className="flex items-center justify-center gap-2 py-2 px-4 rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800 text-zarinpal-blue text-xs font-bold">
+            <UserCheck className="w-4 h-4" />
+            <span>حساب کاربری پذیرنده تجاری</span>
           </div>
 
           {/* Error Alert */}
           {error && (
-            <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-semibold">
+            <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-semibold animate-fadeIn">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -105,7 +75,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                {roleTab === 'merchant' ? 'شناسه پذیرنده یا ایمیل سازمانی' : 'نام کاربری ادمین'}
+                شناسه پذیرنده (Merchant Key) یا ایمیل
               </label>
               <div className="relative">
                 <input
@@ -113,7 +83,7 @@ export default function LoginPage() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   required
-                  placeholder={roleTab === 'merchant' ? 'مثال: M145' : 'مثال: admin'}
+                  placeholder="مثال: M145"
                   className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:ring-2 focus:ring-zarinpal-blue outline-none transition text-left font-mono"
                   dir="ltr"
                   autoComplete="username"
@@ -123,7 +93,7 @@ export default function LoginPage() {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                کلمه عبور امن
+                کلمه عبور
               </label>
               <div className="relative">
                 <input
@@ -151,19 +121,27 @@ export default function LoginPage() {
                 </>
               ) : (
                 <>
-                  <span>ورود به حساب کاربری</span>
+                  <span>ورود به داشبورد پذیرنده</span>
                   <ArrowLeft className="w-4 h-4" />
                 </>
               )}
             </button>
           </form>
 
-          {/* Security note */}
-          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-center space-y-1">
+          {/* Footer Security Note & Admin Link */}
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 text-center space-y-3">
             <p className="text-[11px] text-slate-400 font-medium flex items-center justify-center gap-1.5">
               <Lock className="w-3.5 h-3.5 text-emerald-500" />
-              <span>ارتباط شما با پروتکل رمزنگاری شده ۲۵۶ بیتی JWT محافظت می‌شود.</span>
+              <span>ارتباط امن با پروتکل رمزنگاری ۲۵۶ بیتی JWT</span>
             </p>
+
+            <Link
+              href="/admin/login"
+              className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-zarinpal-gold font-bold transition"
+            >
+              <Shield className="w-3.5 h-3.5" />
+              <span>ورود به پرتال مدیران سیستم زرین‌پال</span>
+            </Link>
           </div>
         </div>
       </div>

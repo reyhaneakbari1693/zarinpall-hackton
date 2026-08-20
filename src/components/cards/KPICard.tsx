@@ -15,20 +15,30 @@ interface KPICardProps {
 }
 
 export function KPICard({ title, value, subtitle, icon: Icon, trend, isActive = false, onClick }: KPICardProps) {
+  // Dynamically compute font size based on digit count to guarantee 100% uniform fit
+  const getDynamicFontSize = (val: string) => {
+    const len = val.length;
+    if (len > 15) return 'text-lg sm:text-xl lg:text-2xl';
+    if (len > 8) return 'text-xl sm:text-2xl lg:text-3xl';
+    return 'text-2xl sm:text-3xl lg:text-3xl';
+  };
+
+  const dynamicFontSize = getDynamicFontSize(value);
+
   return (
     <Card 
       onClick={onClick}
-      className={`relative overflow-hidden transition-all duration-300 cursor-pointer p-5 sm:p-6 ${
+      className={`relative overflow-hidden transition-all duration-300 cursor-pointer p-5 sm:p-6 h-full flex flex-col justify-between ${
         isActive 
           ? 'ring-2 ring-zarinpal-blue shadow-2xl bg-blue-50/40 dark:bg-blue-950/20' 
           : 'hover:-translate-y-1 hover:shadow-xl'
       }`}
     >
-      <div className="flex items-start justify-between gap-3 mb-4">
+      <div className="flex items-start justify-between gap-2 mb-3">
         <span className="text-xs sm:text-sm font-extrabold text-slate-700 dark:text-slate-300 leading-tight">
           {title}
         </span>
-        <div className={`p-3 rounded-2xl shrink-0 ${
+        <div className={`p-2.5 rounded-2xl shrink-0 ${
           isActive 
             ? 'bg-zarinpal-blue text-white shadow-md shadow-blue-500/30' 
             : 'bg-slate-100 dark:bg-slate-800 text-zarinpal-blue'
@@ -38,7 +48,7 @@ export function KPICard({ title, value, subtitle, icon: Icon, trend, isActive = 
       </div>
 
       <div className="space-y-2">
-        <div className="text-xl sm:text-2xl lg:text-3xl font-black text-slate-900 dark:text-slate-100 font-mono tracking-tight">
+        <div className={`${dynamicFontSize} font-black text-slate-900 dark:text-slate-100 font-mono tracking-tight leading-none truncate`} title={value}>
           {value}
         </div>
 

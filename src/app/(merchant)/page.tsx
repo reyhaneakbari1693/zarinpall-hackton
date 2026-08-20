@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { DollarSign, CheckCircle2, TrendingUp, AlertTriangle, Zap, RefreshCw, PieChart as PieIcon, Activity, ArrowLeft, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
+import { DollarSign, CheckCircle2, TrendingUp, AlertTriangle, Zap, RefreshCw, PieChart as PieIcon, Activity, ArrowLeft, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { KPICard } from '../../components/cards/KPICard';
 import { Card } from '../../components/ui/Card';
@@ -34,9 +34,14 @@ export default function MerchantDashboard() {
 
   const fetchOverview = (range = selectedRange) => {
     setLoading(true);
+    let q = `period=${range.id}`;
+    if (range.id === 'custom' && range.startDate && range.endDate) {
+      q += `&start_date=${encodeURIComponent(range.startDate)}&end_date=${encodeURIComponent(range.endDate)}`;
+    }
+
     Promise.all([
-      fetch(`/api/overview?period=${range.id}`).then((r) => r.json()),
-      fetch(`/api/analytics/time?period=${range.id}`).then((r) => r.json()),
+      fetch(`/api/overview?${q}`).then((r) => r.json()),
+      fetch(`/api/analytics/time?${q}`).then((r) => r.json()),
     ])
       .then(([overviewData, tData]) => {
         setData(overviewData);

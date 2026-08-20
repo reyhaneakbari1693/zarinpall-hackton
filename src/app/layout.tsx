@@ -15,7 +15,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="fa" dir="rtl" suppressHydrationWarning>
-      <body className="font-vazirmatn antialiased text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-950 min-h-screen">
+      <body 
+        className="font-vazirmatn antialiased text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-950 min-h-screen"
+        suppressHydrationWarning
+      >
         <Providers>
           {children}
           <FloatingAIAssistant />
