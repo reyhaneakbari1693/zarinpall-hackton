@@ -2,8 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { Users, Star, Clock, ShoppingBag, Award, RefreshCw, PieChart as PieIcon, ShieldCheck } from 'lucide-react';
-import { Card } from '../../components/ui/Card';
-import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { Card } from '../../../../components/ui/Card';
+import { LoadingSpinner } from '../../../../components/ui/LoadingSpinner';
 import {
   ResponsiveContainer,
   PieChart,

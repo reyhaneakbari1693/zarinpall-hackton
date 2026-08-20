@@ -2,8 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { BarChart3, RefreshCw, CheckCircle2, ShieldCheck, TrendingUp, Award } from 'lucide-react';
-import { Card } from '../../components/ui/Card';
-import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { Card } from '../../../../components/ui/Card';
+import { LoadingSpinner } from '../../../../components/ui/LoadingSpinner';
 import {
   ResponsiveContainer,
   BarChart,

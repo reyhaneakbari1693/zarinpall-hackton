@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { Providers } from './providers';
-import Navbar from '../components/layout/Navbar';
+import { FloatingAIAssistant } from '../components/ai/FloatingAIAssistant';
 
 export const metadata: Metadata = {
   title: 'Zarinpal Merchant Intelligence',
@@ -15,14 +15,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="fa" dir="rtl" suppressHydrationWarning>
-      <body>
+      <body className="font-vazirmatn antialiased text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-950 min-h-screen">
         <Providers>
-          <div className="min-h-screen flex flex-col">
-            <Navbar />
-            <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-              {children}
-            </main>
-          </div>
+          {children}
+          <FloatingAIAssistant />
         </Providers>
       </body>
     </html>

@@ -2,8 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { CreditCard, ArrowDown, RefreshCw, Activity, RotateCcw, PieChart as PieIcon } from 'lucide-react';
-import { Card } from '../../components/ui/Card';
-import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { Card } from '../../../../components/ui/Card';
+import { LoadingSpinner } from '../../../../components/ui/LoadingSpinner';
 import {
   ResponsiveContainer,
   PieChart,

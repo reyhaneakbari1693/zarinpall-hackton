@@ -1,11 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { DollarSign, CheckCircle2, TrendingUp, AlertTriangle, Zap, RefreshCw, PieChart as PieIcon, Activity } from 'lucide-react';
-import { KPICard } from '../components/cards/KPICard';
-import { OpportunityCard } from '../components/cards/OpportunityCard';
-import { Card } from '../components/ui/Card';
-import { LoadingSpinner } from '../components/ui/LoadingSpinner';
+import { DollarSign, CheckCircle2, TrendingUp, AlertTriangle, Zap, RefreshCw, PieChart as PieIcon, Activity, ArrowLeft } from 'lucide-react';
+import Link from 'next/link';
+import { KPICard } from '../../components/cards/KPICard';
+import { Card } from '../../components/ui/Card';
+import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import {
   ResponsiveContainer,
   PieChart,
@@ -21,7 +21,7 @@ import {
 
 const PIE_COLORS = ['#10B981', '#F43F5E'];
 
-export default function OverviewPage() {
+export default function MerchantDashboard() {
   const [data, setData] = useState<any>(null);
   const [timeData, setTimeData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -52,7 +52,6 @@ export default function OverviewPage() {
   }
 
   const kpis = data?.kpis || {};
-  const opps = data?.top_opportunities || [];
   const hourly = timeData?.hourly_distribution || [];
 
   const pieData = [
@@ -94,31 +93,37 @@ export default function OverviewPage() {
   ];
 
   return (
-    <div className="space-y-8 animate-fadeIn">
+    <div className="space-y-8 animate-fadeIn pb-12">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
         <div>
           <div className="flex items-center gap-2.5">
             <Zap className="w-6 h-6 text-zarinpal-gold" />
             <h1 className="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
-              داشبورد هوش تجاری و تصمیم‌گیری پذیرندگان
+              داشبورد هوش تجاری پذیرنده
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-xs font-semibold">
-              پذیرنده M145
-            </span>
           </div>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            تبدیل کلان‌داده‌های خام پرداخت به اقدامات شفاف، سودآور و قابل ردیابی به زبان فارسی
+            خلاصه وضعیت فروشگاه شما در یک نگاه
           </p>
         </div>
 
-        <button
-          onClick={fetchOverview}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium transition shadow-sm"
-        >
-          <RefreshCw className="w-4 h-4 text-zarinpal-blue" />
-          <span>به‌روزرسانی داده‌ها</span>
-        </button>
+        <div className="flex items-center gap-3">
+          <Link 
+            href="/opportunities"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-zarinpal-blue text-white text-xs font-semibold hover:bg-blue-600 transition shadow-sm shadow-blue-500/20"
+          >
+            <span>مشاهده فرصت‌ها و اقدامات</span>
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+          <button
+            onClick={fetchOverview}
+            className="flex items-center gap-2 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition shadow-sm"
+            aria-label="به‌روزرسانی"
+          >
+            <RefreshCw className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* KPI Cards Grid */}
@@ -130,7 +135,7 @@ export default function OverviewPage() {
 
       {/* Visual Analytics Row: Donut Chart + Hourly Trend */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Donut Chart: Success vs Dropoff */}
+        {/* Donut Chart */}
         <Card className="shadow-xl space-y-3 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -139,15 +144,15 @@ export default function OverviewPage() {
             </h2>
           </div>
 
-          <div className="h-52 w-full flex items-center justify-center relative" dir="ltr">
+          <div className="h-64 w-full flex items-center justify-center relative" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={pieData}
                   cx="50%"
                   cy="50%"
-                  innerRadius={50}
-                  outerRadius={75}
+                  innerRadius={60}
+                  outerRadius={90}
                   paddingAngle={4}
                   dataKey="value"
                 >
@@ -167,7 +172,7 @@ export default function OverviewPage() {
               </PieChart>
             </ResponsiveContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-              <span className="text-2xl font-black text-slate-900 dark:text-slate-100 font-mono">
+              <span className="text-3xl font-black text-slate-900 dark:text-slate-100 font-mono">
                 {kpis.conversion_rate_percent || 0}%
               </span>
               <span className="text-[10px] text-slate-400 font-semibold">نرخ تبدیل کل</span>
@@ -193,10 +198,12 @@ export default function OverviewPage() {
               <Activity className="w-4 h-4 text-zarinpal-gold" />
               <span>روند ۲۴ ساعته فروش و سشن‌های موفق شبانه‌روز</span>
             </h2>
-            <span className="text-xs text-slate-400">ساعت اوج: {timeData?.peak_hour || '14:00'}</span>
+            <span className="text-xs text-slate-400 font-bold bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-lg">
+              ساعت اوج: {timeData?.peak_hour || '14:00'}
+            </span>
           </div>
 
-          <div className="h-56 w-full pt-2" dir="ltr">
+          <div className="h-64 w-full pt-2" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={hourly} margin={{ top: 5, right: 15, left: -20, bottom: 0 }}>
                 <defs>
@@ -230,29 +237,6 @@ export default function OverviewPage() {
             </ResponsiveContainer>
           </div>
         </Card>
-      </div>
-
-      {/* 5 Vital Actionable Opportunities */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-zarinpal-blue" />
-            <span>۵ کارت تصمیم‌گیری حیاتی و اقدام‌پذیر امروز</span>
-          </h2>
-          <span className="text-xs text-slate-500 font-medium">به‌ترتیب اثرگذاری مالی ریالی</span>
-        </div>
-
-        {opps.length === 0 ? (
-          <div className="p-12 text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl text-slate-500 text-xs">
-            داده‌ای یافت نشد. لطفاً از بخش مدیریت داده نسبت به بارگذاری اطلاعات اقدام فرمایید.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {opps.map((opp: any) => (
-              <OpportunityCard key={opp.opportunity_id} opp={opp} />
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );
