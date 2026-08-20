@@ -1,0 +1,24 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    sqlite3 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy backend requirements and install
+COPY backend/requirements.txt /app/backend/requirements.txt
+RUN pip install --no-cache-dir -r /app/backend/requirements.txt
+
+# Copy backend source code and data directory
+COPY backend /app/backend
+COPY data /app/data
+
+ENV PYTHONPATH=/app
+ENV PORT=4000
+
+EXPOSE 4000
+
+CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "4000"]
