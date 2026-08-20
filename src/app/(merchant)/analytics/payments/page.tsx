@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { CreditCard, ArrowDown, RefreshCw, Activity, RotateCcw, PieChart as PieIcon } from 'lucide-react';
+import { CreditCard, ArrowDown, RefreshCw, Activity, RotateCcw, PieChart as PieIcon, ShieldCheck } from 'lucide-react';
 import { Card } from '../../../../components/ui/Card';
 import { LoadingSpinner } from '../../../../components/ui/LoadingSpinner';
 import {
@@ -53,22 +53,22 @@ export default function PaymentsPage() {
   }));
 
   return (
-    <div className="space-y-8 animate-fadeIn">
+    <div className="space-y-8 animate-fadeIn pb-12 font-vazirmatn">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <CreditCard className="w-6 h-6 text-zarinpal-blue" />
-            <span>تحلیل فانل پرداخت، سلامت درگاه‌ها و ریتری</span>
+            <span>تحلیل پرداخت‌ها و درگاه‌ها (Payment & PSP Intelligence)</span>
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            ردیابی دقیق سشن‌ها از ایجاد تا تسویه، پایداری درگاه‌های PSP و رفتار تلاش‌های مجدد خریداران
+            ردیابی دقیق سشن‌ها از ایجاد تا تسویه، پایداری درگاه‌های بانکی و تحلیل تلاش‌های مجدد خریداران
           </p>
         </div>
 
         <button
           onClick={fetchPaymentsData}
-          className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 transition shadow-sm"
         >
           <RefreshCw className="w-4 h-4 text-zarinpal-blue" />
           <span>به‌روزرسانی</span>
@@ -230,7 +230,7 @@ export default function PaymentsPage() {
             <div className="flex justify-between items-center mb-3">
               <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <RotateCcw className="w-4 h-4 text-zarinpal-gold" />
-                <span>هوش ریتری (Retry)</span>
+                <span>هوش ریتری (Retry Intelligence)</span>
               </h2>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400 mb-4 leading-relaxed">

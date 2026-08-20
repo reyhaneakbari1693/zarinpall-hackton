@@ -1,8 +1,15 @@
 from backend.database.connection import get_db, format_irr, format_toman
 from backend.cache.redis_client import cache_get, cache_set
+from typing import Optional
 
-def get_platform_admin_overview() -> dict:
-    cache_key = "admin:platform_overview"
+def get_platform_admin_overview(
+    search: Optional[str] = None,
+    status_filter: Optional[str] = None,
+    category_filter: Optional[str] = None,
+    page: int = 1,
+    limit: int = 15
+) -> dict:
+    cache_key = f"admin:overview:{search}:{status_filter}:{category_filter}:{page}:{limit}"
     cached = cache_get(cache_key)
     if cached:
         return cached
@@ -27,8 +34,35 @@ def get_platform_admin_overview() -> dict:
         ver_gmv = tot_row["verified_gmv"] or 0
         p_rate = round((ver_sess / tot_sess) * 100, 1) if tot_sess > 0 else 0
 
-        # Merchant rankings
-        merchant_rows = db.execute("""
+        # Build dynamic query for merchants
+        where_clauses = ["1=1"]
+        params = []
+
+        if search:
+            where_clauses.append("(merchant_key LIKE ? OR category_title LIKE ?)")
+            params.extend([f"%{search}%", f"%{search}%"])
+
+        if category_filter and category_filter != "ALL":
+            where_clauses.append("category_title LIKE ?")
+            params.append(f"%{category_filter}%")
+
+        where_sql = " AND ".join(where_clauses)
+
+        # Count total matching merchants
+        count_sql = f"""
+            SELECT COUNT(DISTINCT merchant_key) as total_filtered
+            FROM fact_payment_sessions
+            WHERE {where_sql}
+        """
+        count_row = db.execute(count_sql, params).fetchone()
+        total_filtered = count_row["total_filtered"] if count_row else 0
+
+        # Fetch paginated list
+        offset = (page - 1) * limit
+        fetch_params = list(params)
+        fetch_params.extend([limit, offset])
+
+        query_sql = f"""
             SELECT 
                 merchant_key,
                 category_title,
@@ -36,10 +70,12 @@ def get_platform_admin_overview() -> dict:
                 COUNT(DISTINCT CASE WHEN session_status='Verified' THEN session_key END) as verified,
                 SUM(CASE WHEN session_status='Verified' THEN amount ELSE 0 END) as gmv
             FROM fact_payment_sessions
+            WHERE {where_sql}
             GROUP BY merchant_key, category_title
             ORDER BY gmv DESC
-            LIMIT 20
-        """).fetchall()
+            LIMIT ? OFFSET ?
+        """
+        merchant_rows = db.execute(query_sql, fetch_params).fetchall()
 
         merchants_list = []
         for r in merchant_rows:
@@ -48,8 +84,29 @@ def get_platform_admin_overview() -> dict:
             g = r["gmv"] or 0
             rate = round((v / s) * 100, 1) if s > 0 else 0
             health_score = int(min(100, rate * 1.1))
+            
+            # Categorize health
+            if health_score >= 70:
+                h_status = "عالی"
+                h_color = "emerald"
+            elif health_score >= 40:
+                h_status = "ریسک متوسط"
+                h_color = "amber"
+            else:
+                h_status = "بحرانی"
+                h_color = "rose"
+
+            if status_filter and status_filter != "ALL":
+                if status_filter == "healthy" and health_score < 70:
+                    continue
+                if status_filter == "warning" and (health_score < 40 or health_score >= 70):
+                    continue
+                if status_filter == "critical" and health_score >= 40:
+                    continue
+
             merchants_list.append({
                 "merchant_key": r["merchant_key"],
+                "merchant_name": f"پذیرنده {r['merchant_key']}",
                 "category_title": r["category_title"] or "خدمات عمومی",
                 "total_sessions": s,
                 "verified_sessions": v,
@@ -58,6 +115,8 @@ def get_platform_admin_overview() -> dict:
                 "gmv_formatted": format_irr(g),
                 "gmv_toman": format_toman(g),
                 "health_score": health_score,
+                "health_status": h_status,
+                "health_color": h_color,
             })
 
         # Overall PSP health across platform
@@ -99,6 +158,12 @@ def get_platform_admin_overview() -> dict:
                 "total_platform_gmv_formatted": format_irr(ver_gmv),
                 "total_platform_gmv_toman": format_toman(ver_gmv),
             },
+            "pagination": {
+                "page": page,
+                "limit": limit,
+                "total_merchants": total_filtered or tot_row["total_merchants"] or 0,
+                "total_pages": max(1, (total_filtered + limit - 1) // limit) if total_filtered else 1
+            },
             "merchants": merchants_list,
             "platform_psp_health": psp_list,
         }
@@ -109,6 +174,7 @@ def get_platform_admin_overview() -> dict:
         print(f"[Admin Overview Error] {e}")
         return {
             "platform_kpis": {},
+            "pagination": {"page": 1, "limit": limit, "total_merchants": 0, "total_pages": 1},
             "merchants": [],
             "platform_psp_health": [],
         }

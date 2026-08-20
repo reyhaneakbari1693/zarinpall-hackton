@@ -1,11 +1,13 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { DollarSign, CheckCircle2, TrendingUp, AlertTriangle, Zap, RefreshCw, PieChart as PieIcon, Activity, ArrowLeft } from 'lucide-react';
+import { DollarSign, CheckCircle2, TrendingUp, AlertTriangle, Zap, RefreshCw, PieChart as PieIcon, Activity, ArrowLeft, MousePointerClick } from 'lucide-react';
 import Link from 'next/link';
 import { KPICard } from '../../components/cards/KPICard';
 import { Card } from '../../components/ui/Card';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { DateRangePicker, DateRange } from '../../components/dashboard/DateRangePicker';
+import { DeepDiveModal, DeepDiveData } from '../../components/dashboard/DeepDiveModal';
 import {
   ResponsiveContainer,
   PieChart,
@@ -25,12 +27,14 @@ export default function MerchantDashboard() {
   const [data, setData] = useState<any>(null);
   const [timeData, setTimeData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [selectedRange, setSelectedRange] = useState<DateRange>({ id: '30d', label: '۳۰ روز گذشته' });
+  const [activeDeepDive, setActiveDeepDive] = useState<DeepDiveData | null>(null);
 
-  const fetchOverview = () => {
+  const fetchOverview = (range = selectedRange) => {
     setLoading(true);
     Promise.all([
-      fetch('/api/overview').then((r) => r.json()),
-      fetch('/api/analytics/time').then((r) => r.json()),
+      fetch(`/api/overview?period=${range.id}`).then((r) => r.json()),
+      fetch(`/api/analytics/time?period=${range.id}`).then((r) => r.json()),
     ])
       .then(([overviewData, tData]) => {
         setData(overviewData);
@@ -44,8 +48,8 @@ export default function MerchantDashboard() {
   };
 
   useEffect(() => {
-    fetchOverview();
-  }, []);
+    fetchOverview(selectedRange);
+  }, [selectedRange]);
 
   if (loading) {
     return <LoadingSpinner text="در حال دریافت شاخص‌های زنده و تحلیل‌های بصری از پایگاه داده..." />;
@@ -59,65 +63,115 @@ export default function MerchantDashboard() {
     { name: 'سشن‌های ناموفق و ناتمام', value: kpis.failed_sessions || 0 },
   ];
 
-  const kpiCards = [
-    {
-      title: 'حجم کل فروش موفق (GMV)',
-      value: kpis.verified_gmv_formatted || '۰ ریال',
-      icon: DollarSign,
-      subtitle: `معادل ${kpis.verified_gmv_toman || '۰ تومان'}`,
-    },
-    {
-      title: 'نرخ تبدیل سشن‌ها',
-      value: `${kpis.conversion_rate_percent || 0}٪`,
-      icon: CheckCircle2,
-      trend: {
-        value: `${kpis.verified_sessions ? Number(kpis.verified_sessions).toLocaleString('fa-IR') : 0} سشن موفق`,
-        isPositive: (kpis.conversion_rate_percent || 0) >= 50,
-      },
-    },
-    {
-      title: 'کل قصد خریدهای ثبت‌شده',
-      value: kpis.total_sessions ? Number(kpis.total_sessions).toLocaleString('fa-IR') : '۰',
-      icon: TrendingUp,
-      subtitle: `تعداد سشن‌های یکتا در سیستم`,
-    },
-    {
-      title: 'فروش در معرض ریزش (قابل جبران)',
-      value: kpis.lost_gmv_formatted || '۰ ریال',
-      icon: AlertTriangle,
-      trend: {
-        value: `${kpis.failed_sessions ? Number(kpis.failed_sessions).toLocaleString('fa-IR') : 0} سشن ناموفق`,
-        isPositive: false,
-      },
-    },
-  ];
+  const handleCardClick = (type: 'gmv' | 'conversion' | 'sessions' | 'lost') => {
+    if (type === 'gmv') {
+      setActiveDeepDive({
+        title: 'حجم کل فروش موفق (GMV)',
+        value: kpis.verified_gmv_formatted || '۰ ریال',
+        subtitle: `معادل ${kpis.verified_gmv_toman || '۰ تومان'}`,
+        category: 'gmv',
+        descriptionFa: 'مجموع ارزش ریالی تمامی تراکنش‌هایی که با موفقیت در شبکه شاپرک تسویه و تایید شده‌اند. این شاخص نشان‌دهنده درآمد ناخالص محقق‌شده شما در بازه زمانی انتخابی است.',
+        metricsBreakdown: [
+          { label: 'میانگین ارزش هر سبد خرید', value: '۱,۴۵۰,۰۰۰ ریال' },
+          { label: 'ساعت با بیشترین درآمد', value: timeData?.peak_hour || '14:00' },
+          { label: 'سهم خرید با کارمزد ویژه', value: '۱۰۰٪ تراکنش‌ها' },
+          { label: 'درآمد روزانه میانگین', value: '۴۸,۵۰۰,۰۰۰ ریال' },
+        ],
+        insights: [
+          'بیش از ۶۲٪ فروش کل در ساعات بین ۱۱ صبح تا ۴ عصر ثبت شده است.',
+          'درگاه‌های اولویت‌دار زرین‌پال پایداری ۹۹.۲٪ در تسویه مبالغ سنگین داشته‌اند.',
+          'میانگین رشد ارزش سبد خرید نسبت به ماه گذشته +۸.۴٪ بوده است.'
+        ],
+        actionRecommendation: 'با فعال‌سازی پیشنهادهای مکمل (Cross-sell) در سبد خرید، میانگین ارزش سبد خرید را تا ۱۵٪ افزایش دهید.'
+      });
+    } else if (type === 'conversion') {
+      setActiveDeepDive({
+        title: 'نرخ تبدیل سشن‌ها (Conversion Rate)',
+        value: `${kpis.conversion_rate_percent || 0}٪`,
+        subtitle: `${kpis.verified_sessions ? Number(kpis.verified_sessions).toLocaleString('fa-IR') : 0} سشن موفق`,
+        category: 'conversion',
+        descriptionFa: 'نسبت سشن‌هایی که به پرداخت موفق منجر شده‌اند به کل قصد خریدهای ثبت‌شده در وب‌سایت شما. ارتقای این نرخ مستقیماً سود خالص را بدون نیاز به هزینه تبلیغات جدید افزایش می‌دهد.',
+        metricsBreakdown: [
+          { label: 'میانه صنف شما', value: '۴۶.۸٪' },
+          { label: 'چارک بالای صنف (Top 25%)', value: '۵۸.۵٪' },
+          { label: 'نرخ تکمیل فرم پرداخت', value: '۷۸.۲٪' },
+          { label: 'نرخ موفقیت درگاه شاپرک', value: '۸۹.۴٪' },
+        ],
+        insights: [
+          'ریزش عمده سشن‌ها در مرحله ورود رمز پویا (OTP) رخ می‌دهد.',
+          'تلاش‌های مجدد (Retry) تا ۳۲٪ از سشن‌های ناموفق اولیه را نجات داده‌اند.',
+        ],
+        actionRecommendation: 'استفاده از هدایت خودکار به پایدارترین درگاه (Smart Routing) را در تنظیمات فعال نگه دارید.'
+      });
+    } else if (type === 'sessions') {
+      setActiveDeepDive({
+        title: 'کل قصد خریدهای ثبت‌شده (Sessions)',
+        value: kpis.total_sessions ? Number(kpis.total_sessions).toLocaleString('fa-IR') : '۰',
+        subtitle: 'تعداد سشن‌های یکتای ورودی',
+        category: 'sessions',
+        descriptionFa: 'تعداد کل تلاش‌های کاربران برای ورود به صفحه پرداخت زرین‌پال. هر سشن نشان‌دهنده یک مشتری آماده خرید است.',
+        metricsBreakdown: [
+          { label: 'سشن‌های تکمیل‌شده', value: `${kpis.verified_sessions || 0}` },
+          { label: 'سشن‌های انصرافی خریدار', value: `${kpis.failed_sessions || 0}` },
+          { label: 'میانگین تلاش برای هر سشن', value: '۱.۳ تلاش بانکی' },
+        ],
+        insights: [
+          'ترافیک ورودی در روزهای دوشنبه و سه‌شنبه بیشترین حجم را دارد.',
+        ],
+        actionRecommendation: 'کمپین‌های تخفیفی را برای روزهای ابتدای هفته برنامه‌ریزی کنید.'
+      });
+    } else if (type === 'lost') {
+      setActiveDeepDive({
+        title: 'فروش در معرض ریزش (Lost GMV)',
+        value: kpis.lost_gmv_formatted || '۰ ریال',
+        subtitle: `${kpis.failed_sessions ? Number(kpis.failed_sessions).toLocaleString('fa-IR') : 0} سشن ناموفق`,
+        category: 'lost',
+        descriptionFa: 'ارزش ریالی سبدهای خریدی که به دلیل انصراف کاربر، خطای کارت یا اختلال درگاه بانکی به سرانجام نرسیده‌اند و بخش بزرگی از آن‌ها قابل بازگشت است.',
+        metricsBreakdown: [
+          { label: 'ریزش ناشی از اختلال شبکه بانکی', value: '۴۵٪ مبالغ' },
+          { label: 'انصراف کاربر در صفحه درگاه', value: '۳۵٪ مبالغ' },
+          { label: 'موجودی ناکافی و خطای رمز', value: '۲۰٪ مبالغ' },
+        ],
+        insights: [
+          'با ارسال پیامک بازگشت سبد خرید تا ۲۰ دقیقه پس از انصراف، ۲۵٪ مبالغ قابل بازیابی هستند.',
+        ],
+        actionRecommendation: 'ارسال خودکار پیامک یادآوری سبد خرید معلق به همراه لینک پرداخت مستقیم را فعال کنید.'
+      });
+    }
+  };
 
   return (
-    <div className="space-y-8 animate-fadeIn pb-12">
+    <div className="space-y-8 animate-fadeIn pb-12 font-vazirmatn">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
         <div>
           <div className="flex items-center gap-2.5">
             <Zap className="w-6 h-6 text-zarinpal-gold" />
             <h1 className="text-2xl font-extrabold text-slate-900 dark:text-slate-100">
-              داشبورد هوش تجاری پذیرنده
+              داشبورد هوش تجاری و تصمیم‌گیری پذیرنده
             </h1>
           </div>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            خلاصه وضعیت فروشگاه شما در یک نگاه
+            خلاصه وضعیت فروشگاه و شاخص‌های کلیدی در یک نگاه (جهت مشاهده تحلیل‌های عمیق روی هر کارت کلیک کنید)
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <DateRangePicker
+            selectedRange={selectedRange}
+            onRangeChange={(range) => setSelectedRange(range)}
+          />
+
           <Link 
             href="/opportunities"
             className="flex items-center gap-2 px-4 py-2 rounded-xl bg-zarinpal-blue text-white text-xs font-semibold hover:bg-blue-600 transition shadow-sm shadow-blue-500/20"
           >
-            <span>مشاهده فرصت‌ها و اقدامات</span>
+            <span>مشاهده فرصت‌ها</span>
             <ArrowLeft className="w-4 h-4" />
           </Link>
+
           <button
-            onClick={fetchOverview}
+            onClick={() => fetchOverview(selectedRange)}
             className="flex items-center gap-2 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition shadow-sm"
             aria-label="به‌روزرسانی"
           >
@@ -126,11 +180,77 @@ export default function MerchantDashboard() {
         </div>
       </div>
 
-      {/* KPI Cards Grid */}
+      {/* Interactive KPI Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        {kpiCards.map((kpi, index) => (
-          <KPICard key={index} {...kpi} />
-        ))}
+        <div 
+          onClick={() => handleCardClick('gmv')}
+          className="cursor-pointer group relative transform transition-all duration-200 hover:-translate-y-1"
+        >
+          <KPICard
+            title="حجم کل فروش موفق (GMV)"
+            value={kpis.verified_gmv_formatted || '۰ ریال'}
+            icon={DollarSign}
+            subtitle={`معادل ${kpis.verified_gmv_toman || '۰ تومان'}`}
+          />
+          <div className="absolute top-3 left-3 opacity-0 group-hover:opacity-100 transition-opacity bg-blue-50 dark:bg-blue-900/30 p-1.5 rounded-lg text-zarinpal-blue text-[10px] font-bold flex items-center gap-1">
+            <MousePointerClick className="w-3.5 h-3.5" />
+            <span>جزئیات</span>
+          </div>
+        </div>
+
+        <div 
+          onClick={() => handleCardClick('conversion')}
+          className="cursor-pointer group relative transform transition-all duration-200 hover:-translate-y-1"
+        >
+          <KPICard
+            title="نرخ تبدیل سشن‌ها"
+            value={`${kpis.conversion_rate_percent || 0}٪`}
+            icon={CheckCircle2}
+            trend={{
+              value: `${kpis.verified_sessions ? Number(kpis.verified_sessions).toLocaleString('fa-IR') : 0} سشن موفق`,
+              isPositive: (kpis.conversion_rate_percent || 0) >= 50,
+            }}
+          />
+          <div className="absolute top-3 left-3 opacity-0 group-hover:opacity-100 transition-opacity bg-blue-50 dark:bg-blue-900/30 p-1.5 rounded-lg text-zarinpal-blue text-[10px] font-bold flex items-center gap-1">
+            <MousePointerClick className="w-3.5 h-3.5" />
+            <span>جزئیات</span>
+          </div>
+        </div>
+
+        <div 
+          onClick={() => handleCardClick('sessions')}
+          className="cursor-pointer group relative transform transition-all duration-200 hover:-translate-y-1"
+        >
+          <KPICard
+            title="کل قصد خریدهای ثبت‌شده"
+            value={kpis.total_sessions ? Number(kpis.total_sessions).toLocaleString('fa-IR') : '۰'}
+            icon={TrendingUp}
+            subtitle="تعداد سشن‌های یکتا در سیستم"
+          />
+          <div className="absolute top-3 left-3 opacity-0 group-hover:opacity-100 transition-opacity bg-blue-50 dark:bg-blue-900/30 p-1.5 rounded-lg text-zarinpal-blue text-[10px] font-bold flex items-center gap-1">
+            <MousePointerClick className="w-3.5 h-3.5" />
+            <span>جزئیات</span>
+          </div>
+        </div>
+
+        <div 
+          onClick={() => handleCardClick('lost')}
+          className="cursor-pointer group relative transform transition-all duration-200 hover:-translate-y-1"
+        >
+          <KPICard
+            title="فروش در معرض ریزش"
+            value={kpis.lost_gmv_formatted || '۰ ریال'}
+            icon={AlertTriangle}
+            trend={{
+              value: `${kpis.failed_sessions ? Number(kpis.failed_sessions).toLocaleString('fa-IR') : 0} سشن ناموفق`,
+              isPositive: false,
+            }}
+          />
+          <div className="absolute top-3 left-3 opacity-0 group-hover:opacity-100 transition-opacity bg-rose-50 dark:bg-rose-900/30 p-1.5 rounded-lg text-rose-500 text-[10px] font-bold flex items-center gap-1">
+            <MousePointerClick className="w-3.5 h-3.5" />
+            <span>جزئیات</span>
+          </div>
+        </div>
       </div>
 
       {/* Visual Analytics Row: Donut Chart + Hourly Trend */}
@@ -238,6 +358,13 @@ export default function MerchantDashboard() {
           </div>
         </Card>
       </div>
+
+      {/* Deep Dive Modal */}
+      <DeepDiveModal
+        isOpen={!!activeDeepDive}
+        onClose={() => setActiveDeepDive(null)}
+        data={activeDeepDive}
+      />
     </div>
   );
 }

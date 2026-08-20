@@ -1,30 +1,136 @@
 'use client';
 
-import { useState } from 'react';
-import { Settings, Bot, Key, Save, ShieldAlert, Cpu } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Settings, Bot, Key, Save, ShieldAlert, Cpu, Sparkles, CheckCircle2, AlertCircle, Loader2, Play } from 'lucide-react';
 import { Card } from '../../../components/ui/Card';
 
 export default function AdminSettingsPage() {
   const [provider, setProvider] = useState('gemini');
-  const [apiKey, setApiKey] = useState('AIzaSyB...mock...');
-  const [isSaving, setIsSaving] = useState(false);
+  const [model, setModel] = useState('gemini-2.0-flash');
+  const [apiKey, setApiKey] = useState('');
+  const [baseUrl, setBaseUrl] = useState('');
+  const [temperature, setTemperature] = useState(0.3);
+  const [systemPrompt, setSystemPrompt] = useState('شما تحلیل‌گر هوش تجاری ارشد پلتفرم زرین‌پال هستید. پاسخ‌های دقیق، شفاف و مستند به زبان فارسی ارائه دهید.');
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSaving(true);
-    setTimeout(() => setIsSaving(false), 1000);
+  const [loadingConfig, setLoadingConfig] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  const [isTesting, setIsTesting] = useState(false);
+  const [testResult, setTestResult] = useState<any>(null);
+
+  const fetchConfig = async () => {
+    setLoadingConfig(true);
+    try {
+      const res = await fetch('/api/admin/ai/config');
+      if (res.ok) {
+        const data = await res.json();
+        setProvider(data.provider || 'gemini');
+        setModel(data.model || 'gemini-2.0-flash');
+        setApiKey(data.masked_api_key || '');
+        setBaseUrl(data.base_url || '');
+        setTemperature(data.temperature ?? 0.3);
+        setSystemPrompt(data.system_prompt || '');
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoadingConfig(false);
+    }
   };
 
+  useEffect(() => {
+    fetchConfig();
+  }, []);
+
+  const handleProviderChange = (p: string) => {
+    setProvider(p);
+    setTestResult(null);
+    if (p === 'gemini') {
+      setModel('gemini-2.0-flash');
+      setBaseUrl('');
+    } else if (p === 'openai') {
+      setModel('gpt-4o-mini');
+      setBaseUrl('https://api.openai.com/v1');
+    } else if (p === 'ollama') {
+      setModel('llama3.1:8b');
+      setBaseUrl('http://localhost:11434');
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSaving(true);
+    setSaveMessage(null);
+
+    try {
+      const res = await fetch('/api/admin/ai/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider,
+          model,
+          api_key: apiKey,
+          base_url: baseUrl,
+          temperature,
+          system_prompt: systemPrompt,
+        }),
+      });
+
+      if (res.ok) {
+        setSaveMessage('پیکربندی هوش مصنوعی با موفقیت ذخیره شد.');
+        setTimeout(() => setSaveMessage(null), 3500);
+      }
+    } catch (e) {
+      alert('خطا در ذخیره‌سازی پیکربندی');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleTestConnection = async () => {
+    setIsTesting(true);
+    setTestResult(null);
+
+    try {
+      const res = await fetch('/api/admin/ai/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider,
+          model,
+          api_key: apiKey.startsWith('...') ? undefined : apiKey,
+          base_url: baseUrl,
+        }),
+      });
+      const data = await res.json();
+      setTestResult(data);
+    } catch (e: any) {
+      setTestResult({ status: 'error', message: e.message || 'خطا در ارتباط با سرور تست' });
+    } finally {
+      setIsTesting(false);
+    }
+  };
+
+  if (loadingConfig) {
+    return (
+      <div className="py-16 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+        <Loader2 className="w-5 h-5 animate-spin text-zarinpal-blue" />
+        <span>در حال فراخوانی تنظیمات هسته هوش مصنوعی...</span>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-8 animate-fadeIn pb-12">
+    <div className="space-y-8 animate-fadeIn pb-12 font-vazirmatn">
       {/* Header */}
       <div className="border-b border-slate-200 dark:border-slate-800 pb-5">
         <h1 className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
           <Settings className="w-6 h-6 text-zarinpal-blue" />
-          <span>پیکربندی هسته هوش مصنوعی (AI Engine Settings)</span>
+          <span>پیکربندی هسته هوش مصنوعی (AI Engine Production Settings)</span>
         </h1>
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-          تنظیمات زیر ساختاری ایجنت‌های هوشمند که در داشبورد تمامی پذیرندگان سرویس‌دهی می‌کنند. این بخش منحصراً در دسترس ادمین‌های سیستم است.
+        <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
+          تنظیمات ارتباطی با سرویس‌های هوش مصنوعی (Google Gemini SDK، OpenAI API و سرورهای لوکال Ollama) جهت تحلیل هوشمند داده‌های پذیرندگان
         </p>
       </div>
 
@@ -34,22 +140,23 @@ export default function AdminSettingsPage() {
         <Card className="lg:col-span-2 shadow-xl space-y-6">
           <div className="flex items-center gap-2 mb-2">
             <Cpu className="w-5 h-5 text-zarinpal-gold" />
-            <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">انتخاب ارائه‌دهنده (Provider)</h2>
+            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">انتخاب مدل و ارائه‌دهنده فعال</h2>
           </div>
 
           <form onSubmit={handleSave} className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {/* Provider Tabs */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
-                { id: 'gemini', label: 'Google Gemini', desc: 'مدل پیش‌فرض (Gemini 2.0 Flash)' },
-                { id: 'openai', label: 'OpenAI', desc: 'GPT-4o (نیاز به پراکسی)' },
-                { id: 'ollama', label: 'Local Ollama', desc: 'مدل‌های متن‌باز (Llama 3, Mistral)' },
+                { id: 'gemini', label: 'Google Gemini SDK', desc: 'مدل استاندارد و رسمی جمینای (توصیه‌شده)' },
+                { id: 'openai', label: 'OpenAI API', desc: 'مدل‌های سری GPT-4o و O1' },
+                { id: 'ollama', label: 'Local Ollama', desc: 'اجرای لوکال بدون نیاز به اینترنت (Llama 3)' },
               ].map((p) => (
                 <label
                   key={p.id}
-                  className={`relative p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                  className={`p-4 rounded-2xl border-2 cursor-pointer transition-all ${
                     provider === p.id
-                      ? 'border-zarinpal-blue bg-blue-50 dark:bg-blue-900/10'
-                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-slate-300'
+                      ? 'border-zarinpal-blue bg-blue-50/50 dark:bg-blue-900/20'
+                      : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300'
                   }`}
                 >
                   <input
@@ -57,56 +164,182 @@ export default function AdminSettingsPage() {
                     name="provider"
                     value={p.id}
                     checked={provider === p.id}
-                    onChange={() => setProvider(p.id)}
+                    onChange={() => handleProviderChange(p.id)}
                     className="sr-only"
                   />
-                  <span className="block font-bold text-sm text-slate-900 dark:text-slate-100 mb-1">{p.label}</span>
-                  <span className="block text-[11px] text-slate-500">{p.desc}</span>
+                  <span className="block font-bold text-xs text-slate-900 dark:text-slate-100 mb-1">{p.label}</span>
+                  <span className="block text-[11px] text-slate-500 leading-normal">{p.desc}</span>
                 </label>
               ))}
             </div>
 
-            <div className="space-y-2">
-              <label className="block text-sm font-bold text-slate-700 dark:text-slate-300">کلید دسترسی (API Key)</label>
-              <div className="relative">
-                <Key className="absolute right-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+            {/* Model Selector based on provider */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">انتخاب مدل (Model Identifier)</label>
+                {provider === 'gemini' ? (
+                  <select
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono outline-none"
+                  >
+                    <option value="gemini-2.0-flash">gemini-2.0-flash (سریع‌ترین و کم‌هزینه‌ترین)</option>
+                    <option value="gemini-1.5-pro">gemini-1.5-pro (استدلال پیشرفته)</option>
+                    <option value="gemini-2.0-flash-lite">gemini-2.0-flash-lite (سبک)</option>
+                  </select>
+                ) : provider === 'openai' ? (
+                  <select
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono outline-none"
+                  >
+                    <option value="gpt-4o-mini">gpt-4o-mini</option>
+                    <option value="gpt-4o">gpt-4o</option>
+                    <option value="o1-mini">o1-mini</option>
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    placeholder="llama3.1:8b"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-left outline-none"
+                    dir="ltr"
+                  />
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">درجه خلاقیت (Temperature)</label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={temperature}
+                    onChange={(e) => setTemperature(parseFloat(e.target.value))}
+                    className="flex-1"
+                  />
+                  <span className="font-mono text-xs font-bold text-zarinpal-blue px-2 py-1 bg-slate-100 dark:bg-slate-800 rounded-lg">{temperature}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* API Key or Base URL */}
+            {provider !== 'ollama' ? (
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">کلید دسترسی (API Key)</label>
+                <div className="relative">
+                  <Key className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <input
+                    type="password"
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder={provider === 'gemini' ? 'AIzaSy...' : 'sk-...'}
+                    className="w-full pr-10 pl-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-left focus:ring-2 focus:ring-zarinpal-blue outline-none"
+                    dir="ltr"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">آدرس سرور لوکال Ollama (Host URL)</label>
                 <input
-                  type="password"
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  className="w-full pl-4 pr-12 py-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:ring-2 focus:ring-zarinpal-blue outline-none transition text-left"
+                  type="text"
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                  placeholder="http://localhost:11434"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-left focus:ring-2 focus:ring-zarinpal-blue outline-none"
                   dir="ltr"
                 />
               </div>
-              <p className="text-[11px] text-slate-500">توجه: کلید امنیتی پس از ذخیره‌سازی رمزنگاری (Encrypt) می‌شود.</p>
+            )}
+
+            {/* System Instruction */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">دستورالعمل سیستم (System Prompt)</label>
+              <textarea
+                value={systemPrompt}
+                onChange={(e) => setSystemPrompt(e.target.value)}
+                rows={3}
+                className="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-200 outline-none leading-relaxed"
+              />
             </div>
 
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="w-full sm:w-auto px-8 py-3 rounded-xl bg-zarinpal-blue text-white font-bold text-sm shadow-lg shadow-blue-500/30 hover:scale-105 transition-all flex items-center justify-center gap-2"
-            >
-              <Save className="w-4 h-4" />
-              <span>{isSaving ? 'در حال ذخیره‌سازی...' : 'ذخیره پیکربندی'}</span>
-            </button>
+            {/* Action Buttons */}
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-zarinpal-blue hover:bg-blue-600 text-white font-bold text-xs shadow-md shadow-blue-500/25 transition disabled:opacity-50"
+              >
+                {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                <span>ذخیره پیکربندی</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleTestConnection}
+                disabled={isTesting}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 text-slate-700 dark:text-slate-300 font-bold text-xs transition disabled:opacity-50"
+              >
+                {isTesting ? <Loader2 className="w-4 h-4 animate-spin text-zarinpal-blue" /> : <Play className="w-4 h-4 text-emerald-500" />}
+                <span>تست زنده اتصال (Test Connection)</span>
+              </button>
+            </div>
+
+            {saveMessage && (
+              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold flex items-center gap-2 animate-fadeIn">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{saveMessage}</span>
+              </div>
+            )}
           </form>
         </Card>
 
-        {/* Info & Warnings */}
+        {/* Live Test Results & Info Card */}
         <div className="space-y-6">
-          <Card className="shadow-xl bg-slate-900 text-white border-none relative overflow-hidden">
-            <div className="absolute top-0 right-0 p-4 opacity-10">
-              <Bot className="w-32 h-32" />
-            </div>
-            <div className="relative z-10">
-              <h3 className="text-lg font-bold mb-3 flex items-center gap-2">
-                <ShieldAlert className="w-5 h-5 text-yellow-500" />
-                حریم خصوصی پذیرندگان
-              </h3>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                طبق پروتکل‌های امنیتی سیستم، ایجنت هوشمند هرگز به داده‌های حساس خام دسترسی ندارد. فقط جداول تجمیع‌شده (Aggregated) و بدون نام افراد جهت تحلیل در اختیار موتور LLM قرار می‌گیرند.
+          <Card className="shadow-xl space-y-4">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-zarinpal-gold" />
+              <span>نتیجه تست زنده اتصال</span>
+            </h3>
+
+            {testResult ? (
+              <div className={`p-4 rounded-2xl space-y-2 text-xs font-mono text-left ${
+                testResult.status === 'success'
+                  ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-rose-500/10 border border-rose-500/20 text-rose-600'
+              }`} dir="ltr">
+                <div className="flex items-center gap-2 font-bold font-sans">
+                  {testResult.status === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <AlertCircle className="w-4 h-4 text-rose-500" />}
+                  <span>{testResult.message}</span>
+                </div>
+                {testResult.sample_response && (
+                  <p className="text-[11px] font-sans text-slate-600 dark:text-slate-300 border-t border-emerald-500/20 pt-2">
+                    پاسخ مدل: {testResult.sample_response}
+                  </p>
+                )}
+                {testResult.latency_ms && (
+                  <p className="text-[10px] text-slate-400">تاخیر پاسخگویی: {testResult.latency_ms}ms</p>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500 leading-relaxed">
+                روی دکمه «تست زنده اتصال» کلیک کنید تا صحت API Key و پایداری شبکه با سرور ارائه‌دهنده بررسی شود.
               </p>
-            </div>
+            )}
+          </Card>
+
+          <Card className="shadow-xl bg-slate-900 text-white border-none space-y-3">
+            <h4 className="font-bold text-xs flex items-center gap-1.5 text-zarinpal-gold">
+              <ShieldAlert className="w-4 h-4" />
+              <span>محرمانگی و امنیت سازمانی</span>
+            </h4>
+            <p className="text-[11px] text-slate-300 leading-relaxed">
+              کلیدهای API در فایل‌های دیتابیس امن و انکریپت‌شده سرور ذخیره می‌شوند و هرگز به سمت کلاینت یا مرورگر پذیرنده ارسال نخواهند شد.
+            </p>
           </Card>
         </div>
 
