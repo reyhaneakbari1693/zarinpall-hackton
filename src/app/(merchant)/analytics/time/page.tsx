@@ -1,38 +1,50 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Clock, RefreshCw, Activity, CalendarDays, TrendingUp, Sparkles, Sun, CloudSun, Leaf, Snowflake, Filter, ArrowLeft } from 'lucide-react';
+import { Clock, RefreshCw, Activity, CalendarDays, TrendingUp, Sparkles, Sun, CloudSun, Leaf, Snowflake, BarChart3, LineChart, AreaChart as AreaIcon, PieChart as PieIcon } from 'lucide-react';
 import { Card } from '../../../../components/ui/Card';
 import { LoadingSpinner } from '../../../../components/ui/LoadingSpinner';
+import { DateRangePicker, DateRange } from '../../../../components/dashboard/DateRangePicker';
+import { CustomPieTooltip, CustomAreaTooltip } from '../../../../components/common/CustomChartTooltip';
 import {
   ResponsiveContainer,
   AreaChart,
   Area,
   BarChart,
   Bar,
+  LineChart as RechartsLineChart,
+  Line,
+  PieChart,
+  Pie,
+  Cell,
   XAxis,
   YAxis,
   Tooltip,
   CartesianGrid,
-  Cell,
 } from 'recharts';
 
 const SEASON_COLORS = ['#10B981', '#F59E0B', '#EF4444', '#3B82F6'];
+
+type ChartType = 'area' | 'bar' | 'line';
 
 export default function TimeAnalyticsPage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'daily' | 'monthly' | 'seasonal' | 'custom'>('daily');
+  const [chartType, setChartType] = useState<ChartType>('area');
+  const [selectedRange, setSelectedRange] = useState<DateRange>({ id: '30d', label: '۳۰ روز گذشته' });
 
   // Custom date range state
   const [startDate, setStartDate] = useState('1403/01/01');
   const [endDate, setEndDate] = useState('1403/12/29');
 
-  const fetchTimeData = (period = activeTab, start = startDate, end = endDate) => {
+  const fetchTimeData = (period = activeTab, range = selectedRange, start = startDate, end = endDate) => {
     setLoading(true);
     let url = `/api/analytics/time?period=${period}`;
     if (period === 'custom') {
       url += `&start_date=${encodeURIComponent(start)}&end_date=${encodeURIComponent(end)}`;
+    } else {
+      url += `&period=${range.id}`;
     }
 
     fetch(url)
@@ -48,8 +60,8 @@ export default function TimeAnalyticsPage() {
   };
 
   useEffect(() => {
-    fetchTimeData(activeTab);
-  }, [activeTab]);
+    fetchTimeData(activeTab, selectedRange);
+  }, [activeTab, selectedRange]);
 
   if (loading) {
     return <LoadingSpinner text="در حال پردازش سری‌های زمانی، روندهای فصلی و کوئری‌های تجمیعی..." />;
@@ -61,6 +73,11 @@ export default function TimeAnalyticsPage() {
   const quarters = data?.quarterly_distribution || [];
   const halfYearly = data?.half_yearly_distribution || [];
   const customSummary = data?.custom_summary || {};
+
+  const seasonPieData = seasons.map((s: any) => ({
+    name: s.name_fa,
+    value: s.share_pct || 1,
+  }));
 
   const getSeasonIcon = (id: string) => {
     switch (id) {
@@ -81,17 +98,24 @@ export default function TimeAnalyticsPage() {
             <span>تحلیل‌های زمانی و فصلی (Time & Seasonality Analytics)</span>
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            بررسی توزیع زمانی سشن‌ها و فروش جهت برنامه‌ریزی بهینه کمپین‌ها، کشف ساعات طلایی و رفتار خرید فصلی
+            بررسی توزیع زمانی سشن‌ها و فروش جهت کشف ساعات طلایی، برنامه‌ریزی کمپین‌ها و تحلیل فصلی
           </p>
         </div>
 
-        <button
-          onClick={() => fetchTimeData()}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 transition shadow-sm"
-        >
-          <RefreshCw className="w-4 h-4 text-zarinpal-blue" />
-          <span>به‌روزرسانی داده‌ها</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <DateRangePicker
+            selectedRange={selectedRange}
+            onRangeChange={(range) => setSelectedRange(range)}
+          />
+
+          <button
+            onClick={() => fetchTimeData(activeTab, selectedRange)}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 transition shadow-sm"
+          >
+            <RefreshCw className="w-4 h-4 text-zarinpal-blue" />
+            <span>به‌روزرسانی</span>
+          </button>
+        </div>
       </div>
 
       {/* Internal Tabs */}
@@ -117,78 +141,165 @@ export default function TimeAnalyticsPage() {
         ))}
       </div>
 
-      {/* 1. Daily (24-Hour) Tab */}
+      {/* 1. Daily (24-Hour) Tab with Dynamic Chart Types */}
       {activeTab === 'daily' && (
         <div className="space-y-6">
           <Card className="shadow-xl space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <Activity className="w-5 h-5 text-zarinpal-gold" />
-                <span>الگوی ترافیک ۲۴ ساعته شبانه‌روز (ساعات طلایی خرید)</span>
-              </h2>
-              <span className="text-xs font-bold bg-blue-50 text-zarinpal-blue dark:bg-blue-500/10 px-3.5 py-1.5 rounded-xl border border-blue-100 dark:border-blue-500/20">
-                ساعت اوج ترافیک: {data?.peak_hour || '14:00'} (درآمد: {data?.peak_hourly_revenue || '۰ ریال'})
-              </span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                  <Activity className="w-5 h-5 text-zarinpal-gold" />
+                  <span>الگوی ترافیک ۲۴ ساعته شبانه‌روز (ساعات طلایی خرید)</span>
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  ساعت اوج ترافیک: <strong className="text-zarinpal-blue">{data?.peak_hour || '14:00'}</strong> (فروش تخمینی: {data?.peak_hourly_revenue || '۰ ریال'})
+                </p>
+              </div>
+
+              {/* Chart Type Selector */}
+              <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+                <button
+                  onClick={() => setChartType('area')}
+                  className={`p-1.5 rounded-lg text-xs font-bold transition ${chartType === 'area' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
+                  title="نمودار مساحتی"
+                >
+                  <AreaIcon className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setChartType('bar')}
+                  className={`p-1.5 rounded-lg text-xs font-bold transition ${chartType === 'bar' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
+                  title="نمودار میله‌ای"
+                >
+                  <BarChart3 className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setChartType('line')}
+                  className={`p-1.5 rounded-lg text-xs font-bold transition ${chartType === 'line' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
+                  title="نمودار خطی"
+                >
+                  <LineChart className="w-4 h-4" />
+                </button>
+              </div>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              نمایش حجم سشن‌های ایجادشده در برابر پرداخت‌های موفق در ساعات شبانه‌روز. ارسال پیامک‌های تبلیغاتی در محدوده ساعت اوج بیشترین نرخ تبدیل را ایجاد می‌کند.
-            </p>
 
             <div className="h-80 w-full pt-4" dir="ltr">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={hourly} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorSuccess" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#10B981" stopOpacity={0.8} />
-                      <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.3} />
-                      <stop offset="95%" stopColor="#3B82F6" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.12} />
-                  <XAxis dataKey="hour" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#0f172a', borderRadius: '12px', color: '#fff', border: 'none', fontSize: '11px' }}
-                  />
-                  <Area type="monotone" dataKey="sessions" name="کل قصد خریدها" stroke="#3B82F6" fillOpacity={1} fill="url(#colorTotal)" />
-                  <Area type="monotone" dataKey="verified" name="پرداخت موفق" stroke="#10B981" strokeWidth={2} fillOpacity={1} fill="url(#colorSuccess)" />
-                </AreaChart>
+                {chartType === 'bar' ? (
+                  <BarChart data={hourly} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.12} />
+                    <XAxis dataKey="hour" tick={{ fontSize: 10 }} />
+                    <YAxis tick={{ fontSize: 10 }} />
+                    <Tooltip content={<CustomAreaTooltip />} />
+                    <Bar dataKey="verified" name="خرید موفق" fill="#10B981" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="sessions" name="کل سشن‌ها" fill="#3B82F6" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                ) : chartType === 'line' ? (
+                  <RechartsLineChart data={hourly} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.12} />
+                    <XAxis dataKey="hour" tick={{ fontSize: 10 }} />
+                    <YAxis tick={{ fontSize: 10 }} />
+                    <Tooltip content={<CustomAreaTooltip />} />
+                    <Line type="monotone" dataKey="verified" name="خرید موفق" stroke="#10B981" strokeWidth={2.5} dot={false} />
+                    <Line type="monotone" dataKey="sessions" name="کل سشن‌ها" stroke="#3B82F6" strokeWidth={2} dot={false} />
+                  </RechartsLineChart>
+                ) : (
+                  <AreaChart data={hourly} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="colorSuccess" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#10B981" stopOpacity={0.8} />
+                        <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
+                      </linearGradient>
+                      <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#3B82F6" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.12} />
+                    <XAxis dataKey="hour" tick={{ fontSize: 10 }} />
+                    <YAxis tick={{ fontSize: 10 }} />
+                    <Tooltip content={<CustomAreaTooltip />} />
+                    <Area type="monotone" dataKey="sessions" name="کل قصد خریدها" stroke="#3B82F6" fillOpacity={1} fill="url(#colorTotal)" />
+                    <Area type="monotone" dataKey="verified" name="پرداخت موفق" stroke="#10B981" strokeWidth={2} fillOpacity={1} fill="url(#colorSuccess)" />
+                  </AreaChart>
+                )}
               </ResponsiveContainer>
             </div>
           </Card>
         </div>
       )}
 
-      {/* 2. Weekly Distribution Tab */}
+      {/* 2. Weekly Distribution Tab with Chart Type Switcher */}
       {activeTab === 'monthly' && (
         <div className="space-y-6">
           <Card className="shadow-xl space-y-4">
-            <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-              <Activity className="w-5 h-5 text-zarinpal-blue" />
-              <span>توزیع ترافیک و فروش در روزهای هفته (شنبه تا جمعه)</span>
-            </h2>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <Activity className="w-5 h-5 text-zarinpal-blue" />
+                <span>توزیع ترافیک و فروش در روزهای هفته (شنبه تا جمعه)</span>
+              </h2>
+
+              <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl">
+                <button
+                  onClick={() => setChartType('bar')}
+                  className={`p-1.5 rounded-lg text-xs font-bold transition ${chartType === 'bar' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
+                  title="نمودار میله‌ای"
+                >
+                  <BarChart3 className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setChartType('area')}
+                  className={`p-1.5 rounded-lg text-xs font-bold transition ${chartType === 'area' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
+                  title="نمودار مساحتی"
+                >
+                  <AreaIcon className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setChartType('line')}
+                  className={`p-1.5 rounded-lg text-xs font-bold transition ${chartType === 'line' ? 'bg-white dark:bg-slate-900 text-zarinpal-blue shadow-sm' : 'text-slate-500'}`}
+                  title="نمودار خطی"
+                >
+                  <LineChart className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
             <div className="h-80 w-full pt-4" dir="ltr">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={weekly} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.12} />
-                  <XAxis dataKey="day_name_fa" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#0f172a', borderRadius: '12px', color: '#fff', border: 'none', fontSize: '11px' }}
-                  />
-                  <Bar dataKey="verified" name="سشن موفق" fill="#10B981" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="sessions" name="کل سشن‌ها" fill="#3B82F6" radius={[6, 6, 0, 0]} />
-                </BarChart>
+                {chartType === 'area' ? (
+                  <AreaChart data={weekly} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.12} />
+                    <XAxis dataKey="day_name_fa" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
+                    <Tooltip content={<CustomAreaTooltip />} />
+                    <Area type="monotone" dataKey="sessions" name="کل سشن‌ها" stroke="#3B82F6" fill="#3B82F6" fillOpacity={0.3} />
+                    <Area type="monotone" dataKey="verified" name="موفق" stroke="#10B981" fill="#10B981" fillOpacity={0.6} />
+                  </AreaChart>
+                ) : chartType === 'line' ? (
+                  <RechartsLineChart data={weekly} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.12} />
+                    <XAxis dataKey="day_name_fa" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
+                    <Tooltip content={<CustomAreaTooltip />} />
+                    <Line type="monotone" dataKey="verified" name="موفق" stroke="#10B981" strokeWidth={3} />
+                    <Line type="monotone" dataKey="sessions" name="کل سشن‌ها" stroke="#3B82F6" strokeWidth={2} strokeDasharray="4 4" />
+                  </RechartsLineChart>
+                ) : (
+                  <BarChart data={weekly} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.12} />
+                    <XAxis dataKey="day_name_fa" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
+                    <Tooltip content={<CustomAreaTooltip />} />
+                    <Bar dataKey="verified" name="سشن موفق" fill="#10B981" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="sessions" name="کل سشن‌ها" fill="#3B82F6" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                )}
               </ResponsiveContainer>
             </div>
           </Card>
         </div>
       )}
 
-      {/* 3. Deep Seasonal & Quarterly Tab */}
+      {/* 3. Deep Seasonal Tab with Multi-Charts and Narrative Explanations */}
       {activeTab === 'seasonal' && (
         <div className="space-y-6">
           
@@ -212,48 +323,77 @@ export default function TimeAnalyticsPage() {
             ))}
           </div>
 
-          {/* Quarterly Trend & 6-Month Split */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Quarterly Growth */}
-            <Card className="shadow-xl space-y-4">
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <TrendingUp className="w-5 h-5 text-zarinpal-gold" />
-                <span>روند رشد سه ماهه (Quarterly Growth Rate)</span>
+          {/* Multi-Chart Row: Seasonal Share Donut + Quarterly Growth Bar */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Seasonal Share Donut */}
+            <Card className="shadow-xl space-y-3 flex flex-col justify-between">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                <PieIcon className="w-4 h-4 text-zarinpal-blue" />
+                <span>سهم درآمد ۴ فصل سال (Revenue Share)</span>
               </h3>
-              <div className="space-y-3 text-xs">
-                {quarters.map((q: any, idx: number) => (
-                  <div key={idx} className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                    <div>
-                      <span className="font-bold text-slate-800 dark:text-slate-200 block">{q.name_fa}</span>
-                      <span className="text-[11px] text-slate-400 font-mono">{q.revenue_formatted}</span>
+
+              <div className="h-56 w-full flex items-center justify-center relative" dir="ltr">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={seasonPieData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={45}
+                      outerRadius={70}
+                      paddingAngle={4}
+                      dataKey="value"
+                    >
+                      {seasonPieData.map((entry: any, index: number) => (
+                        <Cell key={`cell-${index}`} fill={SEASON_COLORS[index % SEASON_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<CustomPieTooltip />} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="space-y-1 text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
+                {seasons.map((s: any, idx: number) => (
+                  <div key={idx} className="flex justify-between items-center text-[11px]">
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: SEASON_COLORS[idx % SEASON_COLORS.length] }} />
+                      <span>{s.name_fa}</span>
                     </div>
-                    <span className={`px-2.5 py-1 rounded-full text-xs font-black font-mono ${
-                      q.is_positive ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-600'
-                    }`}>
-                      {q.growth_pct}
-                    </span>
+                    <span className="font-mono font-bold text-slate-600 dark:text-slate-300">{s.share_pct}%</span>
                   </div>
                 ))}
               </div>
             </Card>
 
-            {/* Half-Yearly (6-Month) Split */}
-            <Card className="shadow-xl space-y-4">
+            {/* Quarterly Growth Chart */}
+            <Card className="lg:col-span-2 shadow-xl space-y-4">
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-zarinpal-blue" />
-                <span>تحلیل کلان شش ماهه (نیم‌سال اول در برابر دوم)</span>
+                <TrendingUp className="w-5 h-5 text-zarinpal-gold" />
+                <span>روند رشد سه ماهه و تحلیل فصول متوالی</span>
               </h3>
-              <div className="space-y-4 text-xs">
+
+              <div className="h-56 w-full" dir="ltr">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={quarters} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" opacity={0.12} />
+                    <XAxis dataKey="name_fa" tick={{ fontSize: 10 }} />
+                    <YAxis tick={{ fontSize: 10 }} />
+                    <Tooltip content={<CustomAreaTooltip />} />
+                    <Bar dataKey="revenue_irr" name="فروش ریالی" fill="#3B82F6" radius={[6, 6, 0, 0]}>
+                      {quarters.map((q: any, i: number) => (
+                        <Cell key={`q-${i}`} fill={q.is_positive ? '#10B981' : '#F59E0B'} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-2 text-xs">
                 {halfYearly.map((h: any, idx: number) => (
-                  <div key={idx} className="p-4 rounded-2xl bg-blue-50/50 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-900/30 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">{h.name_fa}</span>
-                      <span className="font-mono font-black text-zarinpal-blue text-sm">{h.share_pct}%</span>
-                    </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-300">{h.growth_fa}</p>
-                    <div className="text-left font-mono font-bold text-xs text-slate-500 pt-1 border-t border-blue-200/40 dark:border-slate-800">
-                      مبلغ: {h.revenue_formatted}
-                    </div>
+                  <div key={idx} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+                    <span className="font-bold text-slate-800 dark:text-slate-200 block text-xs mb-0.5">{h.name_fa}</span>
+                    <span className="text-[11px] text-slate-500 block leading-tight">{h.growth_fa}</span>
                   </div>
                 ))}
               </div>
@@ -262,19 +402,19 @@ export default function TimeAnalyticsPage() {
         </div>
       )}
 
-      {/* 4. Custom Date Range Tab */}
+      {/* 4. Custom Date Range Tab with Dynamic Chart & Analysis */}
       {activeTab === 'custom' && (
         <div className="space-y-6">
           <Card className="shadow-xl space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">فیلتر بازه تاریخ دلخواه</h3>
-                <p className="text-xs text-slate-500">مشاهده تجمیع شاخص‌ها در محدوده تاریخی مورد نظر</p>
+                <p className="text-xs text-slate-500">مشاهده نمودار و تجمیع شاخص‌ها در محدوده تاریخی مورد نظر</p>
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-500">از تاریخ:</span>
+                  <span className="text-xs font-bold text-slate-500">از:</span>
                   <input
                     type="text"
                     value={startDate}
@@ -285,7 +425,7 @@ export default function TimeAnalyticsPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-500">تا تاریخ:</span>
+                  <span className="text-xs font-bold text-slate-500">تا:</span>
                   <input
                     type="text"
                     value={endDate}
@@ -296,11 +436,10 @@ export default function TimeAnalyticsPage() {
                 </div>
 
                 <button
-                  onClick={() => fetchTimeData('custom', startDate, endDate)}
+                  onClick={() => fetchTimeData('custom', selectedRange, startDate, endDate)}
                   className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zarinpal-blue text-white text-xs font-bold hover:bg-blue-600 transition shadow-sm"
                 >
-                  <Filter className="w-3.5 h-3.5" />
-                  <span>اعمال فیلتر</span>
+                  <span>اعمال فیلتر تاریخ</span>
                 </button>
               </div>
             </div>
@@ -327,6 +466,19 @@ export default function TimeAnalyticsPage() {
                   {customSummary.avg_daily_revenue || '۰ ریال'}
                 </div>
               </div>
+            </div>
+
+            {/* Dynamic Chart for Custom Date Range */}
+            <div className="h-64 w-full pt-2" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={hourly} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.12} />
+                  <XAxis dataKey="hour" tick={{ fontSize: 10 }} />
+                  <YAxis tick={{ fontSize: 10 }} />
+                  <Tooltip content={<CustomAreaTooltip />} />
+                  <Area type="monotone" dataKey="verified" name="پرداخت‌های موفق بازه" stroke="#10B981" fill="#10B981" fillOpacity={0.4} />
+                </AreaChart>
+              </ResponsiveContainer>
             </div>
           </Card>
         </div>

@@ -1,12 +1,14 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Settings, Bot, Key, Save, ShieldAlert, Cpu, Sparkles, CheckCircle2, AlertCircle, Loader2, Play } from 'lucide-react';
+import { Settings, Bot, Key, Save, ShieldAlert, Cpu, Sparkles, CheckCircle2, AlertCircle, Loader2, Play, RefreshCw, Globe } from 'lucide-react';
 import { Card } from '../../../components/ui/Card';
 
 export default function AdminSettingsPage() {
   const [provider, setProvider] = useState('gemini');
   const [model, setModel] = useState('gemini-2.0-flash');
+  const [modelsList, setModelsList] = useState<string[]>(['gemini-2.0-flash', 'gemini-1.5-pro', 'gemini-2.0-flash-lite']);
+  const [modelsUrl, setModelsUrl] = useState('https://generativelanguage.googleapis.com/v1beta/models');
   const [apiKey, setApiKey] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [temperature, setTemperature] = useState(0.3);
@@ -15,6 +17,9 @@ export default function AdminSettingsPage() {
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
+  const [isFetchingModels, setIsFetchingModels] = useState(false);
+  const [modelsFetchMessage, setModelsFetchMessage] = useState<string | null>(null);
 
   const [isTesting, setIsTesting] = useState(false);
   const [testResult, setTestResult] = useState<any>(null);
@@ -27,10 +32,14 @@ export default function AdminSettingsPage() {
         const data = await res.json();
         setProvider(data.provider || 'gemini');
         setModel(data.model || 'gemini-2.0-flash');
+        setModelsUrl(data.models_url || 'https://generativelanguage.googleapis.com/v1beta/models');
         setApiKey(data.masked_api_key || '');
         setBaseUrl(data.base_url || '');
         setTemperature(data.temperature ?? 0.3);
         setSystemPrompt(data.system_prompt || '');
+        if (data.available_models && data.available_models.length > 0) {
+          setModelsList(data.available_models);
+        }
       }
     } catch (e) {
       console.error(e);
@@ -46,15 +55,54 @@ export default function AdminSettingsPage() {
   const handleProviderChange = (p: string) => {
     setProvider(p);
     setTestResult(null);
+    setModelsFetchMessage(null);
     if (p === 'gemini') {
       setModel('gemini-2.0-flash');
+      setModelsUrl('https://generativelanguage.googleapis.com/v1beta/models');
+      setModelsList(['gemini-2.0-flash', 'gemini-1.5-pro', 'gemini-2.0-flash-lite']);
       setBaseUrl('');
     } else if (p === 'openai') {
       setModel('gpt-4o-mini');
+      setModelsUrl('https://api.openai.com/v1/models');
+      setModelsList(['gpt-4o-mini', 'gpt-4o', 'o1-mini', 'gpt-3.5-turbo']);
       setBaseUrl('https://api.openai.com/v1');
     } else if (p === 'ollama') {
       setModel('llama3.1:8b');
+      setModelsUrl('http://localhost:11434/api/tags');
+      setModelsList(['llama3.1:8b', 'mistral', 'qwen2.5:7b']);
       setBaseUrl('http://localhost:11434');
+    }
+  };
+
+  // Fetch models directly from provider URL
+  const handleFetchModelsFromUrl = async () => {
+    setIsFetchingModels(true);
+    setModelsFetchMessage(null);
+
+    try {
+      const res = await fetch('/api/admin/ai/fetch-models', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider,
+          models_url: modelsUrl,
+          api_key: apiKey,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.status === 'success' && data.models) {
+        setModelsList(data.models);
+        if (data.models.length > 0) {
+          setModel(data.models[0]);
+        }
+        setModelsFetchMessage(`تعداد ${data.models.length} مدل با موفقیت از سرور دریافت و به‌روزرسانی شد.`);
+      } else {
+        setModelsFetchMessage(data.message || 'خطا در دریافت لیست مدل‌ها از URL');
+      }
+    } catch (e: any) {
+      setModelsFetchMessage(`خطا در اتصال: ${e.message}`);
+    } finally {
+      setIsFetchingModels(false);
     }
   };
 
@@ -71,9 +119,11 @@ export default function AdminSettingsPage() {
           provider,
           model,
           api_key: apiKey,
+          models_url: modelsUrl,
           base_url: baseUrl,
           temperature,
           system_prompt: systemPrompt,
+          available_models: modelsList,
         }),
       });
 
@@ -173,40 +223,53 @@ export default function AdminSettingsPage() {
               ))}
             </div>
 
-            {/* Model Selector based on provider */}
+            {/* Models Request URL & Dynamic Fetch */}
+            <div className="space-y-2 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                آدرس درخواست لیست مدل‌ها (Models Request URL):
+              </label>
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Globe className="absolute right-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <input
+                    type="text"
+                    value={modelsUrl}
+                    onChange={(e) => setModelsUrl(e.target.value)}
+                    className="w-full pr-10 pl-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono text-left outline-none"
+                    dir="ltr"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleFetchModelsFromUrl}
+                  disabled={isFetchingModels}
+                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-zarinpal-blue text-white text-xs font-bold hover:bg-blue-600 transition disabled:opacity-50"
+                >
+                  {isFetchingModels ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                  <span>دریافت لیست مدل‌ها</span>
+                </button>
+              </div>
+
+              {modelsFetchMessage && (
+                <p className="text-[11px] font-semibold text-zarinpal-blue pt-1">
+                  {modelsFetchMessage}
+                </p>
+              )}
+            </div>
+
+            {/* Model Selector based on fetched models */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">انتخاب مدل (Model Identifier)</label>
-                {provider === 'gemini' ? (
-                  <select
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono outline-none"
-                  >
-                    <option value="gemini-2.0-flash">gemini-2.0-flash (سریع‌ترین و کم‌هزینه‌ترین)</option>
-                    <option value="gemini-1.5-pro">gemini-1.5-pro (استدلال پیشرفته)</option>
-                    <option value="gemini-2.0-flash-lite">gemini-2.0-flash-lite (سبک)</option>
-                  </select>
-                ) : provider === 'openai' ? (
-                  <select
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono outline-none"
-                  >
-                    <option value="gpt-4o-mini">gpt-4o-mini</option>
-                    <option value="gpt-4o">gpt-4o</option>
-                    <option value="o1-mini">o1-mini</option>
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                    placeholder="llama3.1:8b"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-left outline-none"
-                    dir="ltr"
-                  />
-                )}
+                <select
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono outline-none"
+                >
+                  {modelsList.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
               </div>
 
               <div>

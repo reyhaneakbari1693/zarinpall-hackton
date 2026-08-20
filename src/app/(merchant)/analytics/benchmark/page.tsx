@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { BarChart3, RefreshCw, CheckCircle2, ShieldCheck, TrendingUp, Award, Sparkles, HelpCircle } from 'lucide-react';
+import { BarChart3, RefreshCw, CheckCircle2, ShieldCheck, TrendingUp, Award, Sparkles } from 'lucide-react';
 import { Card } from '../../../../components/ui/Card';
 import { LoadingSpinner } from '../../../../components/ui/LoadingSpinner';
 import {
@@ -41,15 +41,16 @@ export default function BenchmarkPage() {
     return <LoadingSpinner text="در حال دریافت داده‌های مقایسه‌ای و تحلیل عملکرد هم‌صنفان..." />;
   }
 
-  const mRate = benchmark?.merchant_conversion_rate || 0;
-  const topRate = benchmark?.category_top_quartile_conversion_rate || 0;
-  const medianRate = benchmark?.category_median_conversion_rate || 0;
+  // Safe 1-decimal formatting to prevent ugly long numbers
+  const mRate = benchmark?.merchant_conversion_rate ? Number(benchmark.merchant_conversion_rate).toFixed(1) : '۰.۰';
+  const topRate = benchmark?.category_top_quartile_conversion_rate ? Number(benchmark.category_top_quartile_conversion_rate).toFixed(1) : '۰.۰';
+  const medianRate = benchmark?.category_median_conversion_rate ? Number(benchmark.category_median_conversion_rate).toFixed(1) : '۰.۰';
   const recoverable = benchmark?.recoverable_amount_irr || 0;
 
   const chartData = [
-    { name: 'فروشگاه شما', rate: mRate, fill: '#3B82F6' },
-    { name: 'میانگین معمول صنف', rate: medianRate, fill: '#94A3B8' },
-    { name: 'فروشگاه‌های برتر صنف', rate: topRate, fill: '#10B981' },
+    { name: 'فروشگاه شما', rate: parseFloat(mRate), fill: '#3B82F6' },
+    { name: 'میانگین معمول صنف', rate: parseFloat(medianRate), fill: '#94A3B8' },
+    { name: 'فروشگاه‌های برتر صنف', rate: parseFloat(topRate), fill: '#10B981' },
   ];
 
   return (
@@ -75,19 +76,19 @@ export default function BenchmarkPage() {
         </button>
       </div>
 
-      {/* KPI Cards for Benchmark with safe responsive overflow prevention */}
+      {/* KPI Cards for Benchmark with strictly 1 decimal place */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         <Card className="shadow-xl space-y-2 border-r-4 border-r-zarinpal-blue flex flex-col justify-between">
           <span className="text-xs text-slate-500 font-bold">نرخ پرداخت موفق شما</span>
-          <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 font-mono truncate">
+          <div className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-slate-100 font-mono">
             {mRate}٪
           </div>
-          <span className="text-[11px] text-slate-400">از هر ۱۰۰ مشتری، {Math.round(mRate)} نفر خریدشان موفق بوده</span>
+          <span className="text-[11px] text-slate-400">از هر ۱۰۰ مشتری، {Math.round(parseFloat(mRate))} نفر خریدشان موفق بوده</span>
         </Card>
 
         <Card className="shadow-xl space-y-2 border-r-4 border-r-slate-400 flex flex-col justify-between">
-          <span className="text-xs text-slate-500 font-bold">میانگین معمول هم‌صنفان (میانه)</span>
-          <div className="text-2xl sm:text-3xl font-black text-slate-700 dark:text-slate-300 font-mono truncate">
+          <span className="text-xs text-slate-500 font-bold">میانگین معمول هم‌صنفان (میانه صنف)</span>
+          <div className="text-2xl sm:text-3xl font-black text-slate-700 dark:text-slate-300 font-mono">
             {medianRate}٪
           </div>
           <span className="text-[11px] text-slate-400">نقطه میانگین بازار برای صنف شما</span>
@@ -95,7 +96,7 @@ export default function BenchmarkPage() {
 
         <Card className="shadow-xl space-y-2 border-r-4 border-r-emerald-500 flex flex-col justify-between">
           <span className="text-xs text-emerald-600 dark:text-emerald-400 font-bold">فروشگاه‌های پیشتاز صنف (۲۵٪ برتر)</span>
-          <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 font-mono truncate">
+          <div className="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
             {topRate}٪
           </div>
           <span className="text-[11px] text-slate-400">هدف عملکردی برای رسیدن به لیدر بازار</span>

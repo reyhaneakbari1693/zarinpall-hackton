@@ -8,31 +8,30 @@ import ThemeToggle from '../../components/layout/ThemeToggle';
 export default function LoginPage() {
   const { login } = useAuth();
   const [roleTab, setRoleTab] = useState<'merchant' | 'admin'>('merchant');
-  const [username, setUsername] = useState('M145');
-  const [password, setPassword] = useState('merchant123');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const handleTabChange = (role: 'merchant' | 'admin') => {
     setRoleTab(role);
     setError(null);
-    if (role === 'merchant') {
-      setUsername('M145');
-      setPassword('merchant123');
-    } else {
-      setUsername('admin');
-      setPassword('admin123');
-    }
+    setUsername('');
+    setPassword('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setLoading(true);
+    if (!username.trim() || !password.trim()) {
+      setError('لطفاً نام کاربری و کلمه عبور را وارد نمایید.');
+      return;
+    }
 
+    setLoading(true);
     const res = await login(username, password);
     if (!res.success) {
-      setError(res.error || 'خطا در ورود به سامانه.');
+      setError(res.error || 'نام کاربری یا کلمه عبور وارد شده نادرست است.');
       setLoading(false);
     }
   };
@@ -106,7 +105,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                {roleTab === 'merchant' ? 'شناسه پذیرنده یا ایمیل' : 'نام کاربری ادمین'}
+                {roleTab === 'merchant' ? 'شناسه پذیرنده یا ایمیل سازمانی' : 'نام کاربری ادمین'}
               </label>
               <div className="relative">
                 <input
@@ -117,6 +116,7 @@ export default function LoginPage() {
                   placeholder={roleTab === 'merchant' ? 'مثال: M145' : 'مثال: admin'}
                   className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:ring-2 focus:ring-zarinpal-blue outline-none transition text-left font-mono"
                   dir="ltr"
+                  autoComplete="username"
                 />
               </div>
             </div>
@@ -134,6 +134,7 @@ export default function LoginPage() {
                   placeholder="••••••••"
                   className="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:ring-2 focus:ring-zarinpal-blue outline-none transition text-left font-mono"
                   dir="ltr"
+                  autoComplete="current-password"
                 />
               </div>
             </div>
@@ -164,13 +165,6 @@ export default function LoginPage() {
               <span>ارتباط شما با پروتکل رمزنگاری شده ۲۵۶ بیتی JWT محافظت می‌شود.</span>
             </p>
           </div>
-        </div>
-
-        {/* Quick Credentials Info Box */}
-        <div className="bg-blue-50/50 dark:bg-slate-900/50 border border-blue-200/40 dark:border-slate-800 rounded-2xl p-4 text-xs text-slate-600 dark:text-slate-400 space-y-1 text-center">
-          <p className="font-bold text-slate-800 dark:text-slate-200">اطلاعات پیش‌فرض جهت تست سیستم:</p>
-          <p>پذیرنده: <code className="font-mono font-bold text-zarinpal-blue">M145 / merchant123</code></p>
-          <p>ادمین زرین‌پال: <code className="font-mono font-bold text-zarinpal-gold">admin / admin123</code></p>
         </div>
       </div>
     </div>

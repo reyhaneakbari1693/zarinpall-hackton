@@ -1,11 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowLeft, CheckCircle2, AlertTriangle, TrendingUp, Sparkles, Activity, ShieldCheck, ChevronLeft, DollarSign } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, AlertTriangle, TrendingUp, Sparkles, Activity, ShieldCheck, ChevronDown, ChevronUp, DollarSign, FileSpreadsheet, List } from 'lucide-react';
 import { TraceabilityModal } from '../common/TraceabilityModal';
 
 export function OpportunityCard({ opp }: { opp: any }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [showSamplesInline, setShowSamplesInline] = useState(false);
 
   const getSeverityStyles = (severity: string) => {
     switch (severity) {
@@ -38,6 +39,8 @@ export function OpportunityCard({ opp }: { opp: any }) {
 
   const styles = getSeverityStyles(opp.severity);
   const Icon = styles.icon;
+  const trace = opp.traceability || {};
+  const sampleRecords = trace.sample_records || [];
 
   return (
     <>
@@ -94,29 +97,79 @@ export function OpportunityCard({ opp }: { opp: any }) {
           </p>
         </div>
 
-        {/* 3. Recommended Action Plan (برنامه اقدام اجرایی) */}
+        {/* 3. Recommended Action Plan (اقدام پیشنهادی هوش مصنوعی) */}
         <div className="space-y-2 border-t border-slate-100 dark:border-slate-800 pt-4">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-zarinpal-gold" />
             ۳. اقدام پیشنهادی هوش مصنوعی (Action Plan)
           </span>
-          <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-blue-50/50 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-900/30">
+          <div className="p-3.5 rounded-2xl bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-900/40 flex items-start gap-2.5">
             <CheckCircle2 className="w-4 h-4 text-zarinpal-blue shrink-0 mt-0.5" />
-            <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-semibold">
-              {opp.action_fa}
+            <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed font-bold">
+              {opp.action_fa || 'بهینه‌سازی تنظیمات درگاه و پیگیری خودکار تراکنش‌های ناتمام.'}
             </p>
           </div>
         </div>
 
-        {/* 4. Traceability & Evidence Trigger */}
+        {/* 4. Inline Sample Transactions Toggle */}
+        {sampleRecords.length > 0 && (
+          <div className="space-y-2 pt-1">
+            <button
+              onClick={() => setShowSamplesInline(!showSamplesInline)}
+              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 text-slate-700 dark:text-slate-300 text-xs font-bold transition border border-slate-200 dark:border-slate-700"
+            >
+              <span className="flex items-center gap-2">
+                <List className="w-4 h-4 text-zarinpal-blue" />
+                <span>مشاهده نمونه تراکنش‌های متأثر ({sampleRecords.length} سطر)</span>
+              </span>
+              {showSamplesInline ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </button>
+
+            {showSamplesInline && (
+              <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700 text-xs mt-2 animate-fadeIn">
+                <table className="w-full text-right border-collapse">
+                  <thead className="bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-500 font-bold">
+                    <tr>
+                      <th className="p-2">شناسه سشن</th>
+                      <th className="p-2">تلاش</th>
+                      <th className="p-2">مبلغ</th>
+                      <th className="p-2">درگاه</th>
+                      <th className="p-2">وضعیت</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                    {sampleRecords.slice(0, 4).map((row: any, i: number) => (
+                      <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                        <td className="p-2 font-semibold text-slate-900 dark:text-slate-100">{row.session_key}</td>
+                        <td className="p-2">#{row.try_seq}</td>
+                        <td className="p-2 font-bold text-zarinpal-blue">
+                          {row.amount ? `${Number(row.amount).toLocaleString('fa-IR')} ریال` : '۰'}
+                        </td>
+                        <td className="p-2 font-sans">{row.psp_code || 'شاپرک'}</td>
+                        <td className="p-2">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            row.try_status === 'Verified' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-rose-500/10 text-rose-500'
+                          }`}>
+                            {row.try_status === 'Verified' ? 'موفق' : 'ناموفق'}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 5. Full Audit Trail Modal Trigger */}
         <div className="pt-2">
           <button
             onClick={() => setIsModalOpen(true)}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-zarinpal-blue hover:text-white text-slate-700 dark:text-slate-300 text-xs font-bold transition duration-200 shadow-sm group"
+            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-zarinpal-blue hover:text-white text-slate-700 dark:text-slate-300 text-xs font-bold transition duration-200 shadow-sm group"
           >
             <ShieldCheck className="w-4 h-4 text-emerald-500 group-hover:text-white transition-colors" />
-            <span>مشاهده مستندات و نمونه تراکنش‌ها</span>
-            <ChevronLeft className="w-4 h-4" />
+            <span>مشاهده منبع محاسبات و دانلود CSV</span>
           </button>
         </div>
       </div>
