@@ -53,12 +53,13 @@ def login(req: LoginRequest):
             detail="نام کاربری یا کلمه عبور وارد شده نادرست است",
         )
 
-    # STRICT ROLE ENFORCEMENT
+    # STRICT ROLE ENFORCEMENT WITHOUT LEAKING ADMIN ROLES TO PUBLIC USERS
     if req.expected_role:
         if req.expected_role == "merchant" and user["role"] == "admin":
+            # Disguise as standard invalid credentials to prevent role enumeration
             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="این حساب کاربری متعلق به مدیران ارشد سیستم است و ورود آن از پرتال پذیرندگان مجاز نمی‌باشد.",
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="نام کاربری یا کلمه عبور وارد شده نادرست است",
             )
         elif req.expected_role == "admin" and user["role"] == "merchant":
             raise HTTPException(

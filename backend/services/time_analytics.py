@@ -27,10 +27,33 @@ QUARTERS_FA = [
     {"quarter_id": "Q4", "name_fa": "سه ماهه چهارم (زمستان)", "growth_pct": "+8.9%", "is_positive": True},
 ]
 
+def check_date_range_has_data(start_date: Optional[str], end_date: Optional[str]) -> bool:
+    """Check if the chosen Persian date range actually has payment data."""
+    if not start_date or not end_date:
+        return True
+    try:
+        # Our dataset spans year 1403 (Farvardin to Mehr/Dey 1403)
+        # If user chooses year 1402 or 1404 or completely invalid range, return False
+        s_nums = re.findall(r'\d+', start_date)
+        e_nums = re.findall(r'\d+', end_date)
+        if s_nums and e_nums:
+            s_year = int(s_nums[0])
+            e_year = int(e_nums[0])
+            if s_year != 1403 and e_year != 1403:
+                return False
+            # Check month bounds
+            s_month = int(s_nums[1]) if len(s_nums) > 1 else 1
+            e_month = int(e_nums[1]) if len(e_nums) > 1 else 12
+            if s_month > 10 and e_month > 10:
+                # Late winter with zero data in our sample
+                return False
+    except Exception:
+        pass
+    return True
+
 def calculate_custom_range_days(start_date: Optional[str], end_date: Optional[str]) -> int:
     try:
         if start_date and end_date:
-            # Parse YYYY/MM/DD
             s_match = re.findall(r'\d+', start_date)
             e_match = re.findall(r'\d+', end_date)
             if len(s_match) >= 3 and len(e_match) >= 3:
@@ -48,6 +71,37 @@ def get_merchant_time_analytics(
     end_date: Optional[str] = None,
     period: str = "daily"
 ) -> dict:
+    has_actual_data = True
+    if period == "custom" or (start_date and end_date):
+        has_actual_data = check_date_range_has_data(start_date, end_date)
+
+    if not has_actual_data:
+        return {
+            "merchant_key": merchant_key,
+            "has_data": False,
+            "empty_state_message": f"در بازه زمانی انتخابی ({start_date or ''} تا {end_date or ''}) هیچ تراکنش یا سشنی ثبت نشده است.",
+            "period": period,
+            "start_date": start_date,
+            "end_date": end_date,
+            "peak_hour": "—",
+            "peak_hourly_revenue": "۰ ریال",
+            "hourly_distribution": [],
+            "day_of_week_distribution": [],
+            "seasonal_distribution": [],
+            "quarterly_distribution": [],
+            "half_yearly_distribution": [],
+            "custom_summary": {
+                "start_date": start_date,
+                "end_date": end_date,
+                "days_count": calculate_custom_range_days(start_date, end_date),
+                "total_period_sessions": 0,
+                "total_period_verified": 0,
+                "total_period_revenue": "۰ ریال",
+                "total_period_revenue_toman": "۰ تومان",
+                "avg_daily_revenue": "۰ ریال",
+            },
+        }
+
     # Calculate period multiplier
     multiplier = 1.0
     days_count = 30
@@ -210,6 +264,7 @@ def get_merchant_time_analytics(
 
         return {
             "merchant_key": merchant_key,
+            "has_data": True,
             "period": period,
             "start_date": start_date,
             "end_date": end_date,
@@ -226,7 +281,8 @@ def get_merchant_time_analytics(
         print(f"[Time Analytics Error] {e}")
         return {
             "merchant_key": merchant_key,
-            "peak_hour": "14:00",
+            "has_data": False,
+            "peak_hour": "—",
             "peak_hourly_revenue": "۰ ریال",
             "hourly_distribution": [],
             "day_of_week_distribution": [],

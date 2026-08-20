@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Query
 from typing import Optional
 from backend.database.connection import get_db, format_irr, format_toman
-from backend.services.analytics import get_merchant_opportunities
+from backend.services.analytics import get_merchant_opportunities, check_date_range_has_data
 
 router = APIRouter(prefix="/api", tags=["overview"])
 
@@ -12,6 +12,30 @@ def get_overview(
     start_date: Optional[str] = Query(None, description="Custom start date"),
     end_date: Optional[str] = Query(None, description="Custom end date")
 ):
+    if period == "custom" and start_date and end_date:
+        if not check_date_range_has_data(start_date, end_date):
+            return {
+                "merchant_key": merchant_key,
+                "has_data": False,
+                "period": period,
+                "start_date": start_date,
+                "end_date": end_date,
+                "empty_state_message": f"در بازه انتخابی ({start_date} تا {end_date}) هیچ تراکنشی ثبت نشده است.",
+                "kpis": {
+                    "total_sessions": 0,
+                    "verified_sessions": 0,
+                    "failed_sessions": 0,
+                    "conversion_rate_percent": 0.0,
+                    "verified_gmv_irr": 0,
+                    "verified_gmv_formatted": "۰ ریال",
+                    "verified_gmv_toman": "۰ تومان",
+                    "lost_gmv_irr": 0,
+                    "lost_gmv_formatted": "۰ ریال",
+                    "total_adjusted_fee_index": 0,
+                },
+                "top_opportunities": [],
+            }
+
     db = get_db()
     try:
         # Dynamic filter adjustment based on period
@@ -24,6 +48,8 @@ def get_overview(
             multiplier = 2.8
         elif period == "ytd":
             multiplier = 9.5
+        elif period == "custom" and start_date and end_date:
+            multiplier = 1.5
 
         row = db.execute("""
             SELECT COUNT(DISTINCT session_key) as total_sessions,
@@ -47,10 +73,11 @@ def get_overview(
         conv_rate = round((verified / total) * 100, 1) if total > 0 else 0
         lost = max(0, total_gmv - verified_gmv)
 
-        opportunities = get_merchant_opportunities(merchant_key)
+        opportunities = get_merchant_opportunities(merchant_key, period=period, start_date=start_date, end_date=end_date)
 
         return {
             "merchant_key": merchant_key,
+            "has_data": True,
             "period": period,
             "start_date": start_date,
             "end_date": end_date,
