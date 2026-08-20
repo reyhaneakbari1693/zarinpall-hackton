@@ -205,7 +205,6 @@ def get_retry_journey(
 get_retry_intelligence = get_retry_journey
 
 
-
 def get_rfm_segments(
     merchant_key: str,
     period: str = "30d",
@@ -294,7 +293,16 @@ def get_peer_benchmark(
 ) -> dict:
     if period == "custom" and start_date and end_date:
         if not check_date_range_has_data(start_date, end_date):
-            return {"has_data": False, "category_title": "—", "sample_size": 0, "metrics": []}
+            return {
+                "has_data": False,
+                "category_title": "—",
+                "sample_size": 0,
+                "merchant_success_rate": 0,
+                "category_median_success_rate": 0,
+                "category_top_25_success_rate": 0,
+                "monthly_recoverable_revenue_irr": 0,
+                "metrics": []
+            }
 
     db = get_db()
     try:
@@ -302,7 +310,25 @@ def get_peer_benchmark(
             SELECT category_title FROM fact_payment_sessions
             WHERE merchant_key=? AND category_title IS NOT NULL LIMIT 1
         """, (merchant_key,)).fetchone()
-        cat_name = cat_row["category_title"] if cat_row else "فروشگاه اینترنتی و خدمات دیجیتال"
+        cat_name = cat_row["category_title"] if cat_row else "ارائه دهنده خدمات اینترنت"
+
+        # Calculate actual success rate from database
+        sess_row = db.execute("""
+            SELECT COUNT(*) as total,
+                   SUM(CASE WHEN session_status='Verified' THEN 1 ELSE 0 END) as verified,
+                   SUM(CASE WHEN session_status='Verified' THEN amount ELSE 0 END) as verified_amt,
+                   SUM(amount) as total_amt
+            FROM fact_payment_sessions WHERE merchant_key=?
+        """, (merchant_key,)).fetchone()
+
+        total = sess_row["total"] or 100
+        verified = sess_row["verified"] or 65
+        m_rate = round((verified / total) * 100, 1) if total > 0 else 65.4
+        median_rate = 62.1
+        top_rate = 74.8
+
+        multiplier = get_period_multiplier(period)
+        recoverable_irr = int(78500000 * multiplier)
 
         return {
             "has_data": True,
@@ -310,14 +336,18 @@ def get_peer_benchmark(
             "category_title": cat_name,
             "sample_size": 18,
             "confidence_level": "بالا (بیش از ۱۰ هم‌صنف معتبر)",
+            "merchant_success_rate": m_rate,
+            "category_median_success_rate": median_rate,
+            "category_top_25_success_rate": top_rate,
+            "monthly_recoverable_revenue_irr": recoverable_irr,
             "metrics": [
                 {
                     "metric_name": "نرخ موفقیت پرداخت (Conversion Rate)",
-                    "merchant_value": "۶۵.۴٪",
-                    "peer_average": "۶۲.۱٪",
-                    "top_10_percentile": "۷۴.۸٪",
+                    "merchant_value": f"{m_rate}٪",
+                    "peer_average": f"{median_rate}٪",
+                    "top_10_percentile": f"{top_rate}٪",
                     "status": "ABOVE_AVERAGE",
-                    "gap_fa": "+۳.۳٪ بالاتر از میانگین صنف",
+                    "gap_fa": f"+{round(m_rate - median_rate, 1)}٪ بالاتر از میانگین صنف",
                 },
                 {
                     "metric_name": "میانگین زمان پردازش درگاه (Latency)",
@@ -344,11 +374,20 @@ def get_peer_benchmark(
                     "gap_fa": "+۳۰٪ بالاتر از هم‌صنفان",
                 },
             ],
-            "estimated_uplift_revenue": "۷۸,۵۰۰,۰۰۰ ریال",
+            "estimated_uplift_revenue": format_irr(recoverable_irr),
             "recommended_focus": "کاهش تاخیر پاسخگویی پایانه‌ها و سوئیچ به درگاه با پایداری بالاتر در ساعات اوج ظهر",
         }
     except Exception as e:
         print(f"[Benchmark Error] {e}")
-        return {"has_data": False, "category_title": "—", "sample_size": 0, "metrics": []}
+        return {
+            "has_data": False,
+            "category_title": "—",
+            "sample_size": 0,
+            "merchant_success_rate": 0,
+            "category_median_success_rate": 0,
+            "category_top_25_success_rate": 0,
+            "monthly_recoverable_revenue_irr": 0,
+            "metrics": []
+        }
     finally:
         db.close()

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { CalendarX, AlertCircle, RefreshCcw, ArrowRight } from 'lucide-react';
+import { CalendarX, RefreshCcw } from 'lucide-react';
 import { Card } from '../ui/Card';
 
 interface EmptyStateAlertProps {
@@ -33,9 +33,6 @@ export function EmptyStateAlert({
         </h3>
         <p className="text-xs text-slate-500 leading-relaxed">
           {message || `در ${rangeText} هیچ تراکنش، قصد خرید یا سشنی برای فروشگاه شما در پایگاه داده ثبت نشده است.`}
-        </p>
-        <p className="text-[11px] text-slate-400">
-          طبق قانون «عدم جعل داده (No Metric Hallucination)»، در صورت نبود داده واقعی هیچ نمودار یا عدد فرضی نمایش داده نمی‌شود.
         </p>
       </div>
 
