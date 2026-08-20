@@ -1,9 +1,18 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Users, Star, Clock, ShoppingBag, Award, RefreshCw, ArrowUpRight } from 'lucide-react';
+import { Users, Star, Clock, ShoppingBag, Award, RefreshCw, PieChart as PieIcon, ShieldCheck } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Tooltip,
+} from 'recharts';
+
+const RFM_COLORS = ['#F59E0B', '#3B82F6', '#F43F5E', '#94A3B8'];
 
 export default function CustomersPage() {
   const [segments, setSegments] = useState<any[]>([]);
@@ -27,6 +36,10 @@ export default function CustomersPage() {
     fetchRFM();
   }, []);
 
+  if (loading) {
+    return <LoadingSpinner text="در حال پردازش ماتریس خوشه‌بندی RFM مشتریان..." />;
+  }
+
   const getSegmentIcon = (id: string) => {
     switch (id) {
       case 'champions':
@@ -40,9 +53,12 @@ export default function CustomersPage() {
     }
   };
 
-  if (loading) {
-    return <LoadingSpinner text="در حال پردازش ماتریس خوشه‌بندی RFM مشتریان..." />;
-  }
+  const pieData = segments.map((s) => ({
+    name: s.segment_name_fa,
+    value: s.customer_count || 1,
+  }));
+
+  const totalCustomers = segments.reduce((sum, s) => sum + (s.customer_count || 0), 0);
 
   return (
     <div className="space-y-8 animate-fadeIn">
@@ -51,7 +67,7 @@ export default function CustomersPage() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <Users className="w-6 h-6 text-zarinpal-blue" />
-            <span>رفتارسنجی و خوشه‌بندی مشتریان (RFM Analytics)</span>
+            <span>رفتارسنجی و خوشه‌بندی مشتریان (RFM Customer Analytics)</span>
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
             بخش‌بندی خودکار خریداران بر اساس تازگی خرید (Recency)، تکرار (Frequency) و ارزش ریالی (Monetary)
@@ -65,6 +81,100 @@ export default function CustomersPage() {
           <RefreshCw className="w-4 h-4 text-zarinpal-blue" />
           <span>به‌روزرسانی</span>
         </button>
+      </div>
+
+      {/* RFM Overview Row: Donut Chart + Action Strategy */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Donut Chart */}
+        <Card className="shadow-xl space-y-3 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <PieIcon className="w-4 h-4 text-zarinpal-blue" />
+              <span>ترکیب سگمنت‌های خریداران</span>
+            </h2>
+          </div>
+
+          <div className="h-52 w-full flex items-center justify-center relative" dir="ltr">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={pieData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={50}
+                  outerRadius={75}
+                  paddingAngle={4}
+                  dataKey="value"
+                >
+                  {pieData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={RFM_COLORS[index % RFM_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#0f172a',
+                    border: '1px solid #1e293b',
+                    borderRadius: '12px',
+                    fontSize: '12px',
+                    color: '#fff',
+                  }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+              <span className="text-2xl font-black text-slate-900 dark:text-slate-100 font-mono">
+                {totalCustomers}
+              </span>
+              <span className="text-[10px] text-slate-400 font-semibold">کل مشتریان شناسایی‌شده</span>
+            </div>
+          </div>
+
+          <div className="space-y-1.5 text-xs pt-2 border-t border-slate-100 dark:border-slate-800">
+            {segments.map((s, idx) => (
+              <div key={idx} className="flex justify-between items-center">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full"
+                    style={{ backgroundColor: RFM_COLORS[idx % RFM_COLORS.length] }}
+                  ></span>
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">{s.segment_name_fa}</span>
+                </div>
+                <span className="font-mono text-slate-500 font-bold">{s.customer_count}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        {/* Strategy and Retention Card */}
+        <Card className="lg:col-span-2 shadow-xl space-y-4 flex flex-col justify-between">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-emerald-500" />
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                استراتژی ارتقای ارزش دوره عمر مشتریان (LTV Optimization)
+              </h2>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              تحلیل ماتریس RFM به شما کمک می‌کند تا با ارسال پروموشن‌های زمان‌بندی‌شده، خریداران تک‌باره را به خریداران وفادار تبدیل کرده و مانع ریزش مشتریان پرخرج شوید.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div className="p-3.5 rounded-xl bg-yellow-500/10 border border-yellow-500/20 space-y-1.5">
+              <span className="font-bold text-yellow-600 dark:text-yellow-400 block">⭐ مشتریان طلایی (VIP)</span>
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                ارائه پشتیبانی VIP و تخفیف‌های اختصاصی جهت حفظ خریدهای با ارزش ریالی سنگین.
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 space-y-1.5">
+              <span className="font-bold text-rose-500 block">⏰ مشتریان در معرض ریزش</span>
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                ارسال پیامک یادآوری سبد خرید به همراه کد تخفیف بازگشت پیش از فراموشی برند.
+              </p>
+            </div>
+          </div>
+        </Card>
       </div>
 
       {/* Segments Cards Grid */}

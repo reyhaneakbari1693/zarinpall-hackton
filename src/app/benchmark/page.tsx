@@ -1,9 +1,19 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { BarChart3, RefreshCw, CheckCircle2, AlertCircle, ShieldCheck } from 'lucide-react';
+import { BarChart3, RefreshCw, CheckCircle2, ShieldCheck, TrendingUp, Award } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  Cell,
+} from 'recharts';
 
 export default function BenchmarkPage() {
   const [benchmark, setBenchmark] = useState<any>(null);
@@ -36,6 +46,12 @@ export default function BenchmarkPage() {
   const medianRate = benchmark?.category_median_conversion_rate || 0;
   const recoverable = benchmark?.recoverable_amount_irr || 0;
 
+  const chartData = [
+    { name: 'نرخ شما', rate: mRate, fill: '#3B82F6' },
+    { name: 'میانه صنف', rate: medianRate, fill: '#94A3B8' },
+    { name: 'چارک برتر صنف', rate: topRate, fill: '#10B981' },
+  ];
+
   return (
     <div className="space-y-8 animate-fadeIn">
       {/* Header */}
@@ -61,7 +77,7 @@ export default function BenchmarkPage() {
 
       {/* KPI Cards for Benchmark */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card className="shadow-xl space-y-2">
+        <Card className="shadow-xl space-y-2 border-r-4 border-r-zarinpal-blue">
           <span className="text-xs text-slate-500 font-medium">نرخ تبدیل سشن‌های شما</span>
           <div className="text-3xl font-extrabold text-slate-900 dark:text-slate-100 font-mono">
             {mRate}٪
@@ -69,15 +85,15 @@ export default function BenchmarkPage() {
           <span className="text-xs text-slate-400">برپایه کل قصد خریدهای ثبت‌شده</span>
         </Card>
 
-        <Card className="shadow-xl space-y-2">
+        <Card className="shadow-xl space-y-2 border-r-4 border-r-slate-400">
           <span className="text-xs text-slate-500 font-medium">میانه نرخ تبدیل هم‌صنفان (Median)</span>
-          <div className="text-3xl font-extrabold text-zarinpal-blue font-mono">
+          <div className="text-3xl font-extrabold text-slate-700 dark:text-slate-300 font-mono">
             {medianRate}٪
           </div>
           <span className="text-xs text-slate-400">میانگین عملکرد کسب‌وکارهای هم‌رده</span>
         </Card>
 
-        <Card className="shadow-xl space-y-2 border-emerald-500/30">
+        <Card className="shadow-xl space-y-2 border-r-4 border-r-emerald-500">
           <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">چارک برتر صنف (Top Quartile)</span>
           <div className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 font-mono">
             {topRate}٪
@@ -85,6 +101,41 @@ export default function BenchmarkPage() {
           <span className="text-xs text-slate-400">هدف عملکردی جهت بهینه‌سازی</span>
         </Card>
       </div>
+
+      {/* Comparative Bar Chart Row */}
+      <Card className="shadow-xl space-y-4">
+        <div className="flex justify-between items-center">
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+            <Award className="w-5 h-5 text-zarinpal-gold" />
+            <span>نمودار مقایسه نرخ تبدیل در صنف «{benchmark?.category_title || 'خدمات'}»</span>
+          </h2>
+          <span className="text-xs text-slate-400">بر حسب درصد موفقیت</span>
+        </div>
+
+        <div className="h-64 w-full pt-4" dir="ltr">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
+              <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+              <YAxis tick={{ fontSize: 11 }} domain={[0, 100]} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: '#0f172a',
+                  border: '1px solid #1e293b',
+                  borderRadius: '12px',
+                  fontSize: '12px',
+                  color: '#fff',
+                }}
+              />
+              <Bar dataKey="rate" name="نرخ تبدیل (درصد)" radius={[8, 8, 0, 0]}>
+                {chartData.map((entry, index) => (
+                  <Cell key={`cell-${index}`} fill={entry.fill} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </Card>
 
       {/* Revenue Lift Simulator */}
       <Card className="shadow-xl space-y-4">

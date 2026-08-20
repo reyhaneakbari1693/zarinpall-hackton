@@ -1,9 +1,18 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { CreditCard, ArrowDown, RefreshCw, Activity, RotateCcw } from 'lucide-react';
+import { CreditCard, ArrowDown, RefreshCw, Activity, RotateCcw, PieChart as PieIcon } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import {
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Tooltip,
+} from 'recharts';
+
+const PSP_COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6'];
 
 export default function PaymentsPage() {
   const [funnelData, setFunnelData] = useState<any[]>([]);
@@ -38,6 +47,11 @@ export default function PaymentsPage() {
     return <LoadingSpinner text="در حال بارگذاری تحلیل‌های تفصیلی پرداخت و درگاه‌ها..." />;
   }
 
+  const pspPieData = pspData.map((p) => ({
+    name: p.psp_code,
+    value: p.total_attempts || 1,
+  }));
+
   return (
     <div className="space-y-8 animate-fadeIn">
       {/* Header */}
@@ -61,24 +75,25 @@ export default function PaymentsPage() {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Payment Funnel */}
-        <Card className="flex flex-col shadow-xl">
+      {/* Visual Analytics Row: Funnel Flow + PSP Volume Donut Chart */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Payment Funnel (2 Cols) */}
+        <Card className="lg:col-span-2 flex flex-col shadow-xl">
           <div className="flex justify-between items-center mb-6">
             <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <Activity className="w-5 h-5 text-zarinpal-blue" />
-              <span>قیف و مراحل پرداخت (Funnel Intelligence)</span>
+              <span>قیف و مراحل پرداخت (Payment Funnel Intelligence)</span>
             </h2>
-            <span className="text-xs text-slate-400">مراحل تبدیل سشن</span>
+            <span className="text-xs text-slate-400">مراحل تبدیل سشن به خرید موفق</span>
           </div>
 
-          <div className="space-y-5 flex-1 text-xs">
+          <div className="space-y-4 flex-1 text-xs">
             {funnelData.map((stage, idx) => (
-              <div key={idx} className="space-y-2">
+              <div key={idx} className="space-y-1.5">
                 <div className="flex justify-between font-semibold text-slate-700 dark:text-slate-300">
                   <span>{stage.stage_name_fa}</span>
                   <span className="font-mono text-zarinpal-blue font-bold">
-                    {stage.count ? Number(stage.count).toLocaleString('fa-IR') : '۰'} ({stage.conversion_rate}٪)
+                    {stage.count ? Number(stage.count).toLocaleString('fa-IR') : '۰'} سشن ({stage.conversion_rate}٪)
                   </span>
                 </div>
 
@@ -93,7 +108,7 @@ export default function PaymentsPage() {
 
                 {idx < funnelData.length - 1 && (
                   <div className="flex justify-center text-slate-400 py-0.5">
-                    <ArrowDown className="w-4 h-4 text-slate-400" />
+                    <ArrowDown className="w-3.5 h-3.5 text-slate-400" />
                   </div>
                 )}
               </div>
@@ -101,87 +116,141 @@ export default function PaymentsPage() {
           </div>
         </Card>
 
-        {/* PSP & Retry Intelligence */}
-        <div className="space-y-8">
-          {/* PSP Performance */}
-          <Card className="shadow-xl">
-            <h2 className="text-base font-bold mb-4 text-slate-900 dark:text-slate-100">
-              عملکرد تفکیکی درگاه‌ها و بانک‌ها (PSP Performance)
+        {/* PSP Traffic Share Donut Chart (1 Col) */}
+        <Card className="shadow-xl flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <PieIcon className="w-4 h-4 text-zarinpal-blue" />
+              <span>سهم ترافیک درگاه‌ها (PSP Share)</span>
             </h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs text-right">
-                <thead className="text-[11px] text-slate-500 uppercase bg-slate-50 dark:bg-slate-800/60 rounded-xl">
-                  <tr>
-                    <th className="px-3 py-2.5 rounded-r-xl">درگاه</th>
-                    <th className="px-3 py-2.5">بانک صادرکننده</th>
-                    <th className="px-3 py-2.5">موفق</th>
-                    <th className="px-3 py-2.5">ناموفق</th>
-                    <th className="px-3 py-2.5 rounded-l-xl">نرخ موفقیت</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  {pspData.slice(0, 5).map((psp, i) => {
-                    const total = (psp.verified_attempts || 0) + (psp.failed_attempts || 0);
-                    const rate = total > 0 ? (((psp.verified_attempts || 0) / total) * 100).toFixed(1) : '۰';
-                    return (
-                      <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                        <td className="px-3 py-3 font-semibold text-slate-800 dark:text-slate-200">{psp.psp_code}</td>
-                        <td className="px-3 py-3 text-slate-500">{psp.issuer_bank_code || 'سایر'}</td>
-                        <td className="px-3 py-3 font-mono text-emerald-600 dark:text-emerald-400 font-bold">
-                          {psp.verified_attempts ? Number(psp.verified_attempts).toLocaleString('fa-IR') : '۰'}
-                        </td>
-                        <td className="px-3 py-3 font-mono text-rose-500 font-bold">
-                          {psp.failed_attempts ? Number(psp.failed_attempts).toLocaleString('fa-IR') : '۰'}
-                        </td>
-                        <td className="px-3 py-3">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                              parseFloat(rate) >= 80
-                                ? 'bg-emerald-500/10 text-emerald-500'
-                                : 'bg-rose-500/10 text-rose-500'
-                            }`}
-                          >
-                            {rate}٪
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+          </div>
 
-          {/* Retry Intelligence */}
-          <Card className="shadow-xl">
+          <div className="h-56 w-full flex items-center justify-center relative" dir="ltr">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={pspPieData}
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={45}
+                  outerRadius={70}
+                  paddingAngle={4}
+                  dataKey="value"
+                >
+                  {pspPieData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={PSP_COLORS[index % PSP_COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#0f172a',
+                    border: '1px solid #1e293b',
+                    borderRadius: '12px',
+                    fontSize: '12px',
+                    color: '#fff',
+                  }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div className="space-y-1.5 text-xs pt-3 border-t border-slate-100 dark:border-slate-800">
+            {pspData.slice(0, 3).map((p, idx) => (
+              <div key={idx} className="flex justify-between items-center">
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full"
+                    style={{ backgroundColor: PSP_COLORS[idx % PSP_COLORS.length] }}
+                  ></span>
+                  <span className="font-semibold text-slate-700 dark:text-slate-300">{p.psp_code}</span>
+                </div>
+                <span className="font-mono text-slate-500">
+                  {p.total_attempts ? Number(p.total_attempts).toLocaleString('fa-IR') : '۰'} تلاش
+                </span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      {/* PSP Performance Table & Retry Intelligence */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* PSP Table (2 Cols) */}
+        <Card className="lg:col-span-2 shadow-xl">
+          <h2 className="text-base font-bold mb-4 text-slate-900 dark:text-slate-100">
+            عملکرد تفکیکی درگاه‌ها و بانک‌ها (PSP Performance Matrix)
+          </h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-right">
+              <thead className="text-[11px] text-slate-500 uppercase bg-slate-50 dark:bg-slate-800/60 rounded-xl">
+                <tr>
+                  <th className="px-3 py-2.5 rounded-r-xl">درگاه</th>
+                  <th className="px-3 py-2.5">بانک صادرکننده</th>
+                  <th className="px-3 py-2.5">موفق</th>
+                  <th className="px-3 py-2.5">ناموفق</th>
+                  <th className="px-3 py-2.5 rounded-l-xl">نرخ موفقیت</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 font-mono">
+                {pspData.slice(0, 6).map((psp, i) => {
+                  const total = (psp.verified_attempts || 0) + (psp.failed_attempts || 0);
+                  const rate = total > 0 ? (((psp.verified_attempts || 0) / total) * 100).toFixed(1) : '۰';
+                  return (
+                    <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                      <td className="px-3 py-3 font-semibold text-slate-800 dark:text-slate-200">{psp.psp_code}</td>
+                      <td className="px-3 py-3 text-slate-500 font-sans">{psp.issuer_bank_code || 'سایر بانک‌ها'}</td>
+                      <td className="px-3 py-3 text-emerald-600 dark:text-emerald-400 font-bold">
+                        {psp.verified_attempts ? Number(psp.verified_attempts).toLocaleString('fa-IR') : '۰'}
+                      </td>
+                      <td className="px-3 py-3 text-rose-500 font-bold">
+                        {psp.failed_attempts ? Number(psp.failed_attempts).toLocaleString('fa-IR') : '۰'}
+                      </td>
+                      <td className="px-3 py-3">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                            parseFloat(rate) >= 80
+                              ? 'bg-emerald-500/10 text-emerald-500'
+                              : 'bg-rose-500/10 text-rose-500'
+                          }`}
+                        >
+                          {rate}٪
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+
+        {/* Retry Intelligence (1 Col) */}
+        <Card className="shadow-xl flex flex-col justify-between">
+          <div>
             <div className="flex justify-between items-center mb-3">
               <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                 <RotateCcw className="w-4 h-4 text-zarinpal-gold" />
-                <span>هوشمندی تلاش‌های مجدد (Retry Intelligence)</span>
+                <span>هوش ریتری (Retry)</span>
               </h2>
             </div>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mb-4">
-              نرخ بازیابی سشن‌ها به ازای تلاش‌های متوالی مشتری در شبکه پرداخت:
+            <p className="text-xs text-slate-600 dark:text-slate-400 mb-4 leading-relaxed">
+              نرخ بازیابی سشن‌ها به ازای تلاش‌های متوالی مشتری در شبکه شتاب:
             </p>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="space-y-3">
               {retryData.map((item, idx) => (
                 <div
                   key={idx}
-                  className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 text-center space-y-1"
+                  className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 flex justify-between items-center text-xs"
                 >
-                  <span className="text-[11px] text-slate-500 font-medium">تلاش شماره {item.try_seq}</span>
-                  <div className="text-base font-extrabold text-zarinpal-blue font-mono">
-                    {item.success_rate}%
-                  </div>
-                  <div className="text-[10px] text-slate-400">
-                    ریکاوری تجمیعی: {item.cumulative_recovery_rate}%
-                  </div>
+                  <span className="text-slate-500 font-medium">تلاش #{item.try_seq}</span>
+                  <span className="font-bold text-zarinpal-blue font-mono">{item.success_rate}% موفقیت</span>
+                  <span className="text-[10px] text-slate-400 font-mono">ریکاوری: {item.cumulative_recovery_rate}%</span>
                 </div>
               ))}
             </div>
-          </Card>
-        </div>
+          </div>
+        </Card>
       </div>
     </div>
   );
