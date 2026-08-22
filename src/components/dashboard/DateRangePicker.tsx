@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Calendar as CalendarIcon, ChevronDown, Check, ArrowLeft, ChevronRight, ChevronLeft, RotateCcw, Sparkles } from 'lucide-react';
+import { toPersianDigits } from '../../lib/utils';
 
 export interface DateRange {
   id: string;
@@ -15,25 +16,43 @@ const PRESET_RANGES: DateRange[] = [
   { id: '7d', label: '۷ روز گذشته' },
   { id: '30d', label: '۳۰ روز گذشته' },
   { id: 'q_current', label: 'فصل جاری (۳ ماهه)' },
-  { id: 'ytd', label: 'سال ۱۴۰۳ تا امروز' },
+  { id: 'ytd', label: 'از ابتدای سال داده تا آخرین روز موجود' },
 ];
 
 const PERSIAN_MONTHS = [
-  { id: 1, name: 'فروردین', days: 31 },
-  { id: 2, name: 'اردیبهشت', days: 31 },
-  { id: 3, name: 'خرداد', days: 31 },
-  { id: 4, name: 'تیر', days: 31 },
-  { id: 5, name: 'مرداد', days: 31 },
-  { id: 6, name: 'شهریور', days: 31 },
-  { id: 7, name: 'مهر', days: 30 },
-  { id: 8, name: 'آبان', days: 30 },
-  { id: 9, name: 'آذر', days: 30 },
-  { id: 10, name: 'دی', days: 30 },
-  { id: 11, name: 'بهمن', days: 30 },
-  { id: 12, name: 'اسفند', days: 29 },
+  { id: 1, name: 'فروردین' }, { id: 2, name: 'اردیبهشت' }, { id: 3, name: 'خرداد' },
+  { id: 4, name: 'تیر' }, { id: 5, name: 'مرداد' }, { id: 6, name: 'شهریور' },
+  { id: 7, name: 'مهر' }, { id: 8, name: 'آبان' }, { id: 9, name: 'آذر' },
+  { id: 10, name: 'دی' }, { id: 11, name: 'بهمن' }, { id: 12, name: 'اسفند' },
 ];
 
-const PERSIAN_YEARS = [1402, 1403, 1404];
+const PERSIAN_YEARS = Array.from({ length: 11 }, (_, index) => 1400 + index);
+
+function jalaliDate(year: number, month: number, day: number) {
+  let jy = year + 1595;
+  let days = -355668 + 365 * jy + Math.floor(jy / 33) * 8 + Math.floor(((jy % 33) + 3) / 4) + day;
+  days += month < 7 ? (month - 1) * 31 : (month - 7) * 30 + 186;
+  let gy = 400 * Math.floor(days / 146097);
+  days %= 146097;
+  if (days > 36524) {
+    days -= 1;
+    gy += 100 * Math.floor(days / 36524);
+    days %= 36524;
+    if (days >= 365) days += 1;
+  }
+  gy += 4 * Math.floor(days / 1461);
+  days %= 1461;
+  if (days > 365) {
+    gy += Math.floor((days - 1) / 365);
+    days = (days - 1) % 365;
+  }
+  let gd = days + 1;
+  const leap = gy % 4 === 0 && (gy % 100 !== 0 || gy % 400 === 0);
+  const monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  let gm = 0;
+  while (gd > monthDays[gm]) gd -= monthDays[gm++];
+  return new Date(Date.UTC(gy, gm, gd));
+}
 
 interface DateRangePickerProps {
   selectedRange: DateRange;
@@ -45,12 +64,18 @@ export function DateRangePicker({ selectedRange, onRangeChange }: DateRangePicke
   const [isCalendarMode, setIsCalendarMode] = useState(false);
 
   // Calendar State
-  const [selectedYear, setSelectedYear] = useState<number>(1403);
+  const [selectedYear, setSelectedYear] = useState<number>(1405);
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number>(3); // Tir (Month 4)
   const [startDateStr, setStartDateStr] = useState<string | null>(null);
   const [endDateStr, setEndDateStr] = useState<string | null>(null);
 
   const currentMonth = PERSIAN_MONTHS[selectedMonthIdx];
+  const firstGregorianDay = jalaliDate(selectedYear, currentMonth.id, 1);
+  const nextMonthGregorianDay = currentMonth.id === 12
+    ? jalaliDate(selectedYear + 1, 1, 1)
+    : jalaliDate(selectedYear, currentMonth.id + 1, 1);
+  const currentMonthDays = Math.round((nextMonthGregorianDay.getTime() - firstGregorianDay.getTime()) / 86_400_000);
+  const saturdayOffset = (firstGregorianDay.getUTCDay() + 1) % 7;
 
   const handleSelectPreset = (range: DateRange) => {
     setIsCalendarMode(false);
@@ -213,7 +238,7 @@ export function DateRangePicker({ selectedRange, onRangeChange }: DateRangePicke
                       className="bg-transparent font-bold text-slate-600 dark:text-slate-400 font-mono outline-none cursor-pointer"
                     >
                       {PERSIAN_YEARS.map((y) => (
-                        <option key={y} value={y}>{y}</option>
+                        <option key={y} value={y}>{toPersianDigits(y)}</option>
                       ))}
                     </select>
                   </div>
@@ -241,7 +266,8 @@ export function DateRangePicker({ selectedRange, onRangeChange }: DateRangePicke
 
                 {/* Days Grid (1 to Month Days) */}
                 <div className="grid grid-cols-7 gap-1 text-center font-mono">
-                  {Array.from({ length: currentMonth.days }, (_, i) => i + 1).map((day) => {
+                  {Array.from({ length: saturdayOffset }, (_, index) => <span key={`empty-${index}`} aria-hidden="true" />)}
+                  {Array.from({ length: currentMonthDays }, (_, i) => i + 1).map((day) => {
                     const selected = isDaySelected(day);
                     const inRange = isDayInRange(day);
 
@@ -258,7 +284,7 @@ export function DateRangePicker({ selectedRange, onRangeChange }: DateRangePicke
                             : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
                         }`}
                       >
-                        {day}
+                        {toPersianDigits(day)}
                       </button>
                     );
                   })}
@@ -268,11 +294,11 @@ export function DateRangePicker({ selectedRange, onRangeChange }: DateRangePicke
                 <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-[11px] space-y-1">
                   <div className="flex justify-between">
                     <span className="text-slate-500">از تاریخ:</span>
-                    <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{startDateStr || 'انتخاب کنید'}</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{startDateStr ? toPersianDigits(startDateStr) : 'انتخاب کنید'}</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-500">تا تاریخ:</span>
-                    <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{endDateStr || startDateStr || 'انتخاب کنید'}</span>
+                    <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{endDateStr || startDateStr ? toPersianDigits(endDateStr || startDateStr || '') : 'انتخاب کنید'}</span>
                   </div>
                 </div>
 

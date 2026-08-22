@@ -155,9 +155,9 @@ export const insertAttemptsBatch = db.transaction((records: RawTransactionRecord
       session_key, terminal_key, merchant_key, category_id, category_title,
       amount, adjusted_fee, session_status, total_attempts, has_verified_attempt,
       created_at, verified_at, first_psp, first_issuer_bank, payer_card_key
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(session_key) DO UPDATE SET
-      total_attempts = total_attempts + 1,
+      total_attempts = (SELECT COUNT(*) FROM fact_payment_attempts a WHERE a.session_key = excluded.session_key AND a.try_seq > 0),
       has_verified_attempt = CASE WHEN excluded.has_verified_attempt = 1 THEN 1 ELSE has_verified_attempt END,
       session_status = CASE WHEN excluded.session_status = 'Verified' THEN 'Verified' ELSE session_status END,
       verified_at = COALESCE(verified_at, excluded.verified_at),
@@ -200,6 +200,7 @@ export const insertAttemptsBatch = db.transaction((records: RawTransactionRecord
       rec.amount,
       rec.adjusted_fee || 0,
       rec.session_status,
+      rec.try_seq > 0 ? 1 : 0,
       isVerified,
       rec.created_at,
       rec.verified_at || null,
@@ -269,7 +270,7 @@ export function rebuildAggregations(merchantKey?: string) {
         AVG(init_time_ms) as avg_init_time_ms,
         SUM(CASE WHEN try_status != 'Verified' THEN amount ELSE 0 END) as total_failed_amount_irr
       FROM fact_payment_attempts
-      ${whereClause ? whereClause + " AND psp_code IS NOT NULL" : "WHERE psp_code IS NOT NULL"}
+      ${whereClause ? whereClause + " AND try_seq > 0 AND psp_code IS NOT NULL" : "WHERE try_seq > 0 AND psp_code IS NOT NULL"}
       GROUP BY merchant_key, psp_code, issuer_bank_code
     `).run(...params);
   })();

@@ -14,6 +14,7 @@ COPY . .
 # Build Next.js production bundle
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
+ENV BACKEND_INTERNAL_URL=http://backend:4000
 RUN npm run build
 
 # Production runtime stage
@@ -33,4 +34,4 @@ COPY --from=builder /app/next.config.js ./next.config.js
 
 EXPOSE 3000
 
-CMD ["npm", "run", "start:web"]
+CMD ["npm", "run", "start:web:prod"]

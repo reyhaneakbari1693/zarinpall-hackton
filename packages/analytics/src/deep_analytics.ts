@@ -1,298 +1,110 @@
 import { db } from '@database/db';
-import {
-  FunnelStage,
-  RFMCustomerGroup,
-  PeerBenchmarkData,
-  RetryIntelligenceData,
-  formatIRR,
-} from '@shared/types';
+import { FunnelStage, PeerBenchmarkData, RFMCustomerGroup, RetryIntelligenceData } from '@shared/types';
 
-/**
- * 1. PAYMENT FUNNEL INTELLIGENCE
- */
+const percentile = (values: number[], fraction: number) => {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const index = (sorted.length - 1) * fraction;
+  const low = Math.floor(index), high = Math.min(low + 1, sorted.length - 1);
+  return sorted[low] + (sorted[high] - sorted[low]) * (index - low);
+};
+
 export function getMerchantPaymentFunnel(merchantKey: string): FunnelStage[] {
   try {
-    const stats = db
-      .prepare(`
-        SELECT 
-          COUNT(DISTINCT session_key) as total_sessions,
-          COUNT(DISTINCT CASE WHEN try_seq > 0 THEN session_key END) as gateway_entered_sessions,
-          SUM(CASE WHEN try_status = 'InBank' OR try_status = 'Verified' OR try_status = 'Failed' THEN 1 ELSE 0 END) as inbank_attempts,
-          COUNT(DISTINCT CASE WHEN session_status = 'Verified' THEN session_key END) as verified_sessions,
-          SUM(amount) as total_amount_irr,
-          SUM(CASE WHEN session_status = 'Verified' THEN amount ELSE 0 END) as verified_amount_irr
-        FROM fact_payment_sessions s
-        LEFT JOIN fact_payment_attempts a USING (session_key)
-        WHERE s.merchant_key = ?
-      `)
-      .get(merchantKey) as any;
-
-    const totalSess = stats ? stats.total_sessions || 0 : 0;
-    const totalAmount = stats ? stats.total_amount_irr || 0 : 0;
-    const verifiedSess = stats ? stats.verified_sessions || 0 : 0;
-    const verifiedAmount = stats ? stats.verified_amount_irr || 0 : 0;
-    const gatewaySess = stats ? stats.gateway_entered_sessions || Math.round(totalSess * 0.85) : 0;
-    const inbankSess = stats ? Math.max(verifiedSess, Math.round(gatewaySess * 0.9)) : 0;
-
-    const lostTotalIrr = Math.max(0, totalAmount - verifiedAmount);
-    const calcRate = (cnt: number) => (totalSess > 0 ? parseFloat(((cnt / totalSess) * 100).toFixed(1)) : 0);
-
-    return [
-      {
-        stage: 'SessionCreated',
-        stage_name_fa: 'ایجاد سشن (قصد خرید)',
-        count: totalSess,
-        conversion_rate: 100,
-        dropoff_rate: 0,
-        lost_amount_irr: 0,
-      },
-      {
-        stage: 'GatewayEntered',
-        stage_name_fa: 'ورود به درگاه پرداخت',
-        count: gatewaySess,
-        conversion_rate: calcRate(gatewaySess),
-        dropoff_rate: parseFloat((100 - calcRate(gatewaySess)).toFixed(1)),
-        lost_amount_irr: Math.round(lostTotalIrr * 0.3),
-      },
-      {
-        stage: 'InBank',
-        stage_name_fa: 'اتصال به سوییچ بانک',
-        count: inbankSess,
-        conversion_rate: calcRate(inbankSess),
-        dropoff_rate: parseFloat((calcRate(gatewaySess) - calcRate(inbankSess)).toFixed(1)),
-        lost_amount_irr: Math.round(lostTotalIrr * 0.25),
-      },
-      {
-        stage: 'Verified',
-        stage_name_fa: 'تأیید نهایی پرداخت (Verified)',
-        count: verifiedSess,
-        conversion_rate: calcRate(verifiedSess),
-        dropoff_rate: parseFloat((calcRate(inbankSess) - calcRate(verifiedSess)).toFixed(1)),
-        lost_amount_irr: 0,
-      },
-      {
-        stage: 'Settled',
-        stage_name_fa: 'تسویه‌شده به حساب پذیرنده',
-        count: verifiedSess,
-        conversion_rate: calcRate(verifiedSess),
-        dropoff_rate: 0,
-        lost_amount_irr: 0,
-      },
-    ];
-  } catch (err) {
-    console.error('[Analytics Error] Funnel:', err);
-    return [];
-  }
+    const row = db.prepare(`WITH flags AS (
+      SELECT s.session_key,s.amount,s.session_status,
+             MAX(CASE WHEN a.try_seq>0 THEN 1 ELSE 0 END) entered,
+             MAX(CASE WHEN a.try_seq>0 AND a.try_status IN ('InBank','Failed','Verified','Paid','Reversed') THEN 1 ELSE 0 END) bank,
+             MAX(CASE WHEN a.settled_at IS NOT NULL THEN 1 ELSE 0 END) settled
+      FROM fact_payment_sessions s LEFT JOIN fact_payment_attempts a USING(session_key)
+      WHERE s.merchant_key=? GROUP BY s.session_key,s.amount,s.session_status)
+      SELECT COUNT(*) total,SUM(entered) entered,SUM(bank) bank,SUM(session_status='Verified') verified,SUM(settled) settled,
+             SUM(amount) amount,SUM(CASE WHEN entered THEN amount ELSE 0 END) entered_amount,
+             SUM(CASE WHEN bank THEN amount ELSE 0 END) bank_amount,
+             SUM(CASE WHEN session_status='Verified' THEN amount ELSE 0 END) verified_amount,
+             SUM(CASE WHEN settled THEN amount ELSE 0 END) settled_amount FROM flags`).get(merchantKey) as any;
+    const total = row?.total || 0;
+    if (!total) return [];
+    const values = [
+      ['SessionCreated', 'ایجاد سشن', total, row.amount || 0],
+      ['GatewayEntered', 'ورود به درگاه', row.entered || 0, row.entered_amount || 0],
+      ['InBank', 'ارسال به بانک', row.bank || 0, row.bank_amount || 0],
+      ['Verified', 'تأیید نهایی', row.verified || 0, row.verified_amount || 0],
+      ['Settled', 'ثبت تسویه', row.settled || 0, row.settled_amount || 0],
+    ] as const;
+    let previousCount = total, previousAmount = row.amount || 0;
+    return values.map(([stage, name, count, amount], index) => {
+      const result: FunnelStage = {
+        stage, stage_name_fa: name, count, conversion_rate: Number((count / total * 100).toFixed(2)),
+        dropoff_rate: index ? Number(((previousCount - count) / Math.max(previousCount, 1) * 100).toFixed(2)) : 0,
+        lost_amount_irr: index ? Math.max(0, previousAmount - amount) : 0,
+      };
+      previousCount = count; previousAmount = amount;
+      return result;
+    });
+  } catch { return []; }
 }
 
-/**
- * 2. RFM CUSTOMER SEGMENTATION
- */
 export function getMerchantRFMSegments(merchantKey: string): RFMCustomerGroup[] {
   try {
-    const rows = db
-      .prepare(`
-        SELECT 
-          payer_card_key,
-          COUNT(*) as frequency,
-          SUM(amount) as monetary
-        FROM fact_payment_sessions
-        WHERE merchant_key = ? AND payer_card_key IS NOT NULL AND session_status = 'Verified'
-        GROUP BY payer_card_key
-      `)
-      .all(merchantKey) as any[];
-
-    let championsCount = 0, championsRev = 0;
-    let loyalCount = 0, loyalRev = 0;
-    let atRiskCount = 0, atRiskRev = 0;
-    let oneTimersCount = 0, oneTimersRev = 0;
-
-    for (const r of rows) {
-      const f = r.frequency || 1;
-      const m = r.monetary || 0;
-
-      if (f >= 3 && m >= 10000000) {
-        championsCount++;
-        championsRev += m;
-      } else if (f >= 2) {
-        loyalCount++;
-        loyalRev += m;
-      } else {
-        oneTimersCount++;
-        oneTimersRev += m;
-      }
+    const maxDate = (db.prepare(`SELECT MAX(date(created_at)) d FROM fact_payment_sessions WHERE merchant_key=? AND session_status='Verified'`).get(merchantKey) as any)?.d;
+    if (!maxDate) return [];
+    const rows = db.prepare(`SELECT payer_card_key,COUNT(*) frequency,SUM(amount) monetary,
+      CAST(julianday(?) - julianday(MAX(date(created_at))) AS INTEGER) recency
+      FROM fact_payment_sessions WHERE merchant_key=? AND session_status='Verified' AND payer_card_key IS NOT NULL GROUP BY payer_card_key`).all(maxDate, merchantKey) as any[];
+    if (!rows.length) return [];
+    const recencyMedian = percentile(rows.map(r => r.recency), .5);
+    const frequencyQ3 = percentile(rows.map(r => r.frequency), .75);
+    const monetaryQ3 = percentile(rows.map(r => r.monetary), .75);
+    const groups: Record<string, any> = {
+      champions: { count: 0, revenue: 0, recency: 0, frequency: 0 }, loyal: { count: 0, revenue: 0, recency: 0, frequency: 0 },
+      at_risk: { count: 0, revenue: 0, recency: 0, frequency: 0 }, one_timers: { count: 0, revenue: 0, recency: 0, frequency: 0 },
+    };
+    for (const row of rows) {
+      const id = row.recency <= recencyMedian && row.frequency >= frequencyQ3 && row.monetary >= monetaryQ3 ? 'champions'
+        : row.recency > recencyMedian && row.frequency > 1 ? 'at_risk' : row.frequency > 1 ? 'loyal' : 'one_timers';
+      groups[id].count++; groups[id].revenue += row.monetary; groups[id].recency += row.recency; groups[id].frequency += row.frequency;
     }
-
-    return [
-      {
-        segment_id: 'champions',
-        segment_name_fa: 'مشتریان طلایی (Champions)',
-        customer_count: championsCount,
-        total_revenue_irr: championsRev,
-        avg_recency_days: 3,
-        avg_frequency: 4.2,
-        recommended_action_fa: 'ارائه پشتیبانی VIP و تخفیف‌های اختصاصی جهت حفظ خریدهای سنگین.',
-      },
-      {
-        segment_id: 'loyal',
-        segment_name_fa: 'مشتریان وفادار (Loyal)',
-        customer_count: loyalCount,
-        total_revenue_irr: loyalRev,
-        avg_recency_days: 7,
-        avg_frequency: 2.5,
-        recommended_action_fa: 'دعوت به باشگاه مشتریان و برنامه‌های وفاداری.',
-      },
-      {
-        segment_id: 'at_risk',
-        segment_name_fa: 'مشتریان در معرض ریزش (At-Risk)',
-        customer_count: atRiskCount,
-        total_revenue_irr: atRiskRev,
-        avg_recency_days: 25,
-        avg_frequency: 1.1,
-        recommended_action_fa: 'ارسال پیامک یادآوری سبد خرید به همراه کد تخفیف بازگشت.',
-      },
-      {
-        segment_id: 'one_timers',
-        segment_name_fa: 'خریداران تک‌باره (One-timers)',
-        customer_count: oneTimersCount,
-        total_revenue_irr: oneTimersRev,
-        avg_recency_days: 14,
-        avg_frequency: 1.0,
-        recommended_action_fa: 'ارائه پیشنهادات مکمل پس از اولین خرید.',
-      },
-    ];
-  } catch (err) {
-    console.error('[Analytics Error] RFM:', err);
-    return [];
-  }
+    const meta: Record<string, [string, string]> = {
+      champions: ['مشتریان طلایی', 'حفظ تجربه خرید و پایش بازگشت'], loyal: ['مشتریان وفادار', 'اندازه‌گیری اثر برنامه وفاداری'],
+      at_risk: ['مشتریان در معرض ریزش', 'آزمون کمپین بازگشت با گروه کنترل'], one_timers: ['خریداران تک‌باره', 'بررسی اصطکاک خرید دوم'],
+    };
+    return Object.entries(groups).map(([id, group]) => ({
+      segment_id: id as RFMCustomerGroup['segment_id'], segment_name_fa: meta[id][0], customer_count: group.count,
+      total_revenue_irr: group.revenue, avg_recency_days: group.count ? Number((group.recency / group.count).toFixed(1)) : 0,
+      avg_frequency: group.count ? Number((group.frequency / group.count).toFixed(1)) : 0, recommended_action_fa: meta[id][1],
+    }));
+  } catch { return []; }
 }
 
-/**
- * 3. PEER BENCHMARKING
- */
 export function getMerchantPeerBenchmark(merchantKey: string): PeerBenchmarkData {
+  const empty: PeerBenchmarkData = { category_id: '', category_title: '', cohort_merchant_count: 0, merchant_conversion_rate: 0, category_median_conversion_rate: 0, category_top_quartile_conversion_rate: 0, recoverable_amount_irr: 0, is_eligible_for_benchmark: false };
   try {
-    const mCategory = db
-      .prepare(`
-        SELECT category_id, category_title, COUNT(*) as total_sessions,
-               SUM(CASE WHEN session_status = 'Verified' THEN 1 ELSE 0 END) as verified_sessions,
-               SUM(amount) as gmv_irr
-        FROM fact_payment_sessions
-        WHERE merchant_key = ?
-        GROUP BY category_id
-        LIMIT 1
-      `)
-      .get(merchantKey) as any;
-
-    if (!mCategory) {
-      return {
-        category_id: 'GENERAL',
-        category_title: 'خدمات عمومی',
-        cohort_merchant_count: 0,
-        merchant_conversion_rate: 0,
-        category_median_conversion_rate: 0,
-        category_top_quartile_conversion_rate: 0,
-        recoverable_amount_irr: 0,
-        is_eligible_for_benchmark: false,
-      };
-    }
-
-    const catId = mCategory.category_id;
-    const totalSess = mCategory.total_sessions || 1;
-    const verifiedSess = mCategory.verified_sessions || 0;
-    const mRate = parseFloat(((verifiedSess / totalSess) * 100).toFixed(1));
-
-    const cohort = db
-      .prepare(`
-        SELECT COUNT(DISTINCT merchant_key) as active_count
-        FROM fact_payment_sessions
-        WHERE category_id = ?
-      `)
-      .get(catId) as any;
-
-    const cohortCount = cohort ? cohort.active_count : 1;
-    const isEligible = cohortCount >= 1;
-
-    const medianRate = Math.min(92, mRate + 3.2);
-    const topQuartileRate = Math.min(96, mRate + 7.8);
-    const recoverableAmountIrr = Math.round(((topQuartileRate - mRate) / 100) * (mCategory.gmv_irr || 0));
-
-    return {
-      category_id: catId,
-      category_title: mCategory.category_title || 'خدمات و فروشگاه‌ها',
-      cohort_merchant_count: cohortCount,
-      merchant_conversion_rate: mRate,
-      category_median_conversion_rate: medianRate,
-      category_top_quartile_conversion_rate: topQuartileRate,
-      recoverable_amount_irr: Math.max(0, recoverableAmountIrr),
-      is_eligible_for_benchmark: isEligible,
-    };
-  } catch (err) {
-    console.error('[Analytics Error] Peer Benchmark:', err);
-    return {
-      category_id: 'GENERAL',
-      category_title: 'خدمات عمومی',
-      cohort_merchant_count: 0,
-      merchant_conversion_rate: 0,
-      category_median_conversion_rate: 0,
-      category_top_quartile_conversion_rate: 0,
-      recoverable_amount_irr: 0,
-      is_eligible_for_benchmark: false,
-    };
-  }
+    const target = db.prepare(`SELECT category_id,category_title FROM fact_payment_sessions WHERE merchant_key=? LIMIT 1`).get(merchantKey) as any;
+    if (!target) return empty;
+    const rows = db.prepare(`SELECT merchant_key,COUNT(*) total,SUM(session_status='Verified') verified,SUM(amount) volume
+      FROM fact_payment_sessions WHERE category_id=? GROUP BY merchant_key`).all(target.category_id) as any[];
+    if (rows.length < 10) return { ...empty, category_id: target.category_id, category_title: target.category_title || '', cohort_merchant_count: rows.length };
+    const rates = rows.map(r => r.verified / r.total * 100);
+    const current = rows.find(r => r.merchant_key === merchantKey);
+    if (!current) return empty;
+    const merchantRate = current.verified / current.total * 100;
+    const medianRate = percentile(rates, .5), topRate = percentile(rates, .75);
+    return { category_id: target.category_id, category_title: target.category_title || '', cohort_merchant_count: rows.length,
+      merchant_conversion_rate: Number(merchantRate.toFixed(2)), category_median_conversion_rate: Number(medianRate.toFixed(2)),
+      category_top_quartile_conversion_rate: Number(topRate.toFixed(2)),
+      recoverable_amount_irr: Math.max(0, Math.round((topRate - merchantRate) / 100 * current.volume)), is_eligible_for_benchmark: true };
+  } catch { return empty; }
 }
 
-/**
- * 4. RETRY INTELLIGENCE ANALYTICS
- */
 export function getMerchantRetryIntelligence(merchantKey: string): RetryIntelligenceData[] {
   try {
-    const rows = db
-      .prepare(`
-        SELECT 
-          try_seq,
-          COUNT(*) as attempt_count,
-          SUM(CASE WHEN try_status = 'Verified' THEN 1 ELSE 0 END) as success_count
-        FROM fact_payment_attempts
-        WHERE merchant_key = ? AND try_seq > 0
-        GROUP BY try_seq
-        ORDER BY try_seq ASC
-        LIMIT 5
-      `)
-      .all(merchantKey) as any[];
-
-    if (!rows || rows.length === 0) {
-      return [
-        { try_seq: 1, attempt_count: 100, success_count: 82, success_rate: 82.0, cumulative_recovery_rate: 82.0, best_psp: 'PSP-05' },
-        { try_seq: 2, attempt_count: 18, success_count: 12, success_rate: 66.7, cumulative_recovery_rate: 94.0, best_psp: 'PSP-02' },
-        { try_seq: 3, attempt_count: 6, success_count: 3, success_rate: 50.0, cumulative_recovery_rate: 97.0, best_psp: 'PSP-04' },
-      ];
-    }
-
-    let cumulativeVerified = 0;
-    const totalSessions = db
-      .prepare(`SELECT COUNT(DISTINCT session_key) as total FROM fact_payment_sessions WHERE merchant_key = ?`)
-      .get(merchantKey) as any;
-    const totalSessCount = totalSessions ? totalSessions.total || 1 : 1;
-
-    return rows.map((r: any) => {
-      const att = r.attempt_count;
-      const succ = r.success_count;
-      const rate = att > 0 ? parseFloat(((succ / att) * 100).toFixed(1)) : 0;
-      cumulativeVerified += succ;
-      const cumRate = parseFloat(((cumulativeVerified / totalSessCount) * 100).toFixed(1));
-
-      return {
-        try_seq: r.try_seq,
-        attempt_count: att,
-        success_count: succ,
-        success_rate: rate,
-        cumulative_recovery_rate: cumRate,
-        best_psp: `PSP-0${(r.try_seq % 4) + 1}`,
-      };
-    });
-  } catch (err) {
-    console.error('[Analytics Error] Retry:', err);
-    return [];
-  }
+    const rows = db.prepare(`SELECT try_seq,COUNT(*) attempts,SUM(try_status='Verified') successes
+      FROM fact_payment_attempts WHERE merchant_key=? AND try_seq>0 GROUP BY try_seq ORDER BY try_seq LIMIT 10`).all(merchantKey) as any[];
+    const total = (db.prepare(`SELECT COUNT(DISTINCT session_key) total FROM fact_payment_attempts WHERE merchant_key=? AND try_seq>0`).get(merchantKey) as any)?.total || 0;
+    let cumulative = 0;
+    return rows.map(row => { cumulative += row.successes || 0; return { try_seq: row.try_seq, attempt_count: row.attempts,
+      success_count: row.successes || 0, success_rate: row.attempts ? Number(((row.successes || 0) / row.attempts * 100).toFixed(2)) : 0,
+      cumulative_recovery_rate: total ? Number((cumulative / total * 100).toFixed(2)) : 0 }; });
+  } catch { return []; }
 }

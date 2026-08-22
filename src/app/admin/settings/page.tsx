@@ -1,30 +1,20 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Settings, Bot, Key, Save, ShieldAlert, Cpu, Sparkles, CheckCircle2, AlertCircle, Loader2, Play, RefreshCw, Globe, Layers, ArrowRightLeft, ShieldCheck, Copy, Check } from 'lucide-react';
+import { Settings, Key, Save, Cpu, Sparkles, CheckCircle2, AlertCircle, Loader2, Play, RefreshCw, Globe } from 'lucide-react';
 import { Card } from '../../../components/ui/Card';
+import { apiFetch } from '../../../lib/api';
 
 export default function AdminSettingsPage() {
   // Primary Agent State
   const [provider, setProvider] = useState('gemini');
-  const [model, setModel] = useState('gemini-2.0-flash');
-  const [modelsList, setModelsList] = useState<string[]>(['gemini-2.0-flash', 'gemini-1.5-pro', 'gemini-2.0-flash-lite']);
+  const [model, setModel] = useState('gemini-3.6-flash');
+  const [modelsList, setModelsList] = useState<string[]>(['gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-2.5-flash-lite']);
   const [modelsUrl, setModelsUrl] = useState('https://generativelanguage.googleapis.com/v1beta/models');
   const [apiKey, setApiKey] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [temperature, setTemperature] = useState(0.3);
   const [systemPrompt, setSystemPrompt] = useState('شما تحلیل‌گر هوش تجاری ارشد پلتفرم زرین‌پال هستید. پاسخ‌های دقیق، شفاف و مستند به زبان فارسی ارائه دهید.');
-
-  // Backup Agent State (Failover)
-  const [backupProvider, setBackupProvider] = useState('openai');
-  const [backupModel, setBackupModel] = useState('gpt-4o-mini');
-  const [backupApiKey, setBackupApiKey] = useState('');
-  const [autoFailoverEnabled, setAutoFailoverEnabled] = useState(true);
-
-  // Custom Admin Login URL State
-  const [customLoginPath, setCustomLoginPath] = useState('/admin/login');
-  const [copiedUrl, setCopiedUrl] = useState(false);
-  const [saveUrlMessage, setSaveUrlMessage] = useState<string | null>(null);
 
   const [loadingConfig, setLoadingConfig] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -39,15 +29,12 @@ export default function AdminSettingsPage() {
   const fetchConfig = async () => {
     setLoadingConfig(true);
     try {
-      const [aiRes, secRes] = await Promise.all([
-        fetch('/api/admin/ai/config'),
-        fetch('/api/auth/admin-login-url'),
-      ]);
+      const aiRes = await apiFetch('/api/admin/ai/config');
 
       if (aiRes.ok) {
         const data = await aiRes.json();
         setProvider(data.provider || 'gemini');
-        setModel(data.model || 'gemini-2.0-flash');
+        setModel(data.model || 'gemini-3.6-flash');
         setModelsUrl(data.models_url || 'https://generativelanguage.googleapis.com/v1beta/models');
         setApiKey(data.masked_api_key || '');
         setBaseUrl(data.base_url || '');
@@ -57,17 +44,6 @@ export default function AdminSettingsPage() {
           setModelsList(data.available_models);
         }
 
-        if (data.backup_agent) {
-          setBackupProvider(data.backup_agent.provider || 'openai');
-          setBackupModel(data.backup_agent.model || 'gpt-4o-mini');
-          setBackupApiKey(data.backup_agent.masked_api_key || '');
-        }
-        setAutoFailoverEnabled(data.auto_failover_on_token_limit ?? true);
-      }
-
-      if (secRes.ok) {
-        const secData = await secRes.json();
-        setCustomLoginPath(secData.custom_admin_login_path || '/admin/login');
       }
     } catch (e) {
       console.error(e);
@@ -85,9 +61,9 @@ export default function AdminSettingsPage() {
     setTestResult(null);
     setModelsFetchMessage(null);
     if (p === 'gemini') {
-      setModel('gemini-2.0-flash');
+      setModel('gemini-3.6-flash');
       setModelsUrl('https://generativelanguage.googleapis.com/v1beta/models');
-      setModelsList(['gemini-2.0-flash', 'gemini-1.5-pro', 'gemini-2.0-flash-lite']);
+      setModelsList(['gemini-3.6-flash', 'gemini-3.7-flash', 'gemini-3.5-flash', 'gemini-2.5-flash-lite']);
       setBaseUrl('');
     } else if (p === 'openai') {
       setModel('gpt-4o-mini');
@@ -107,7 +83,7 @@ export default function AdminSettingsPage() {
     setModelsFetchMessage(null);
 
     try {
-      const res = await fetch('/api/admin/ai/fetch-models', {
+      const res = await apiFetch('/api/admin/ai/fetch-models', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -139,7 +115,7 @@ export default function AdminSettingsPage() {
     setSaveMessage(null);
 
     try {
-      const res = await fetch('/api/admin/ai/config', {
+      const res = await apiFetch('/api/admin/ai/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -151,15 +127,11 @@ export default function AdminSettingsPage() {
           temperature,
           system_prompt: systemPrompt,
           available_models: modelsList,
-          backup_provider: backupProvider,
-          backup_model: backupModel,
-          backup_api_key: backupApiKey,
-          auto_failover_enabled: autoFailoverEnabled,
         }),
       });
 
       if (res.ok) {
-        setSaveMessage('پیکربندی هوش مصنوعی و ایجنت پشتیبان با موفقیت ذخیره شد.');
+        setSaveMessage('پیکربندی هوش مصنوعی با موفقیت ذخیره شد.');
         setTimeout(() => setSaveMessage(null), 3500);
       }
     } catch (e) {
@@ -169,37 +141,12 @@ export default function AdminSettingsPage() {
     }
   };
 
-  const handleSaveCustomLoginUrl = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaveUrlMessage(null);
-    try {
-      const res = await fetch('/api/auth/admin-login-url', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ custom_path: customLoginPath }),
-      });
-      if (res.ok) {
-        setSaveUrlMessage('آدرس اختصاصی ورود ادمین با موفقیت ذخیره شد.');
-        setTimeout(() => setSaveUrlMessage(null), 3500);
-      }
-    } catch (e) {
-      alert('خطا در ذخیره آدرس ورود');
-    }
-  };
-
-  const handleCopyLoginUrl = () => {
-    const fullUrl = `${window.location.origin}${customLoginPath}`;
-    navigator.clipboard.writeText(fullUrl);
-    setCopiedUrl(true);
-    setTimeout(() => setCopiedUrl(false), 2500);
-  };
-
   const handleTestConnection = async () => {
     setIsTesting(true);
     setTestResult(null);
 
     try {
-      const res = await fetch('/api/admin/ai/test', {
+      const res = await apiFetch('/api/admin/ai/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -236,7 +183,7 @@ export default function AdminSettingsPage() {
           <span>پیکربندی هوش مصنوعی و امنیت دسترسی مدیران</span>
         </h1>
         <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
-          تنظیم ارائه‌دهنده اصلی و پشتیبان هوش مصنوعی (Google Gemini، OpenAI و Ollama)، آدرس‌های اختصاصی ورود ادمین و امنیت پلتفرم
+          تنظیم ارائه‌دهنده هوش مصنوعی (Google Gemini، OpenAI یا Ollama)، آزمون اتصال و امنیت دسترسی مدیران
         </p>
       </div>
 
@@ -245,65 +192,11 @@ export default function AdminSettingsPage() {
         {/* Main Settings Form */}
         <div className="lg:col-span-2 space-y-6">
           
-          {/* 1. Custom Admin Login URL Card */}
-          <Card className="shadow-xl space-y-4 border-r-4 border-r-zarinpal-gold">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-zarinpal-gold" />
-                <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
-                  تنظیم URL اختصاصی ورود ادمین (Custom Admin Login Path)
-                </h2>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-500 leading-relaxed">
-              جهت ارتقای امنیت و پنهان‌سازی صفحه لاگین ادمین، می‌توانید یک مسیر اختصاصی و مبهم (مانند <code className="font-mono text-zarinpal-gold">/admin/secure-portal-99</code>) تعریف کنید:
-            </p>
-
-            <form onSubmit={handleSaveCustomLoginUrl} className="flex flex-col sm:flex-row gap-3 items-center">
-              <div className="relative flex-1 w-full">
-                <input
-                  type="text"
-                  value={customLoginPath}
-                  onChange={(e) => setCustomLoginPath(e.target.value)}
-                  placeholder="/admin/secure-portal"
-                  className="w-full px-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-left outline-none focus:ring-2 focus:ring-zarinpal-gold"
-                  dir="ltr"
-                />
-              </div>
-
-              <div className="flex gap-2 w-full sm:w-auto">
-                <button
-                  type="submit"
-                  className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-zarinpal-gold text-slate-950 font-bold text-xs hover:bg-yellow-500 transition shadow-sm"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>ذخیره آدرس</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleCopyLoginUrl}
-                  className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300 font-bold text-xs transition"
-                  title="کپی لینک کامل"
-                >
-                  {copiedUrl ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
-                </button>
-              </div>
-            </form>
-
-            {saveUrlMessage && (
-              <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 animate-fadeIn">
-                {saveUrlMessage}
-              </p>
-            )}
-          </Card>
-
-          {/* 2. AI Multi-Agent Settings Form */}
+          {/* AI Provider Settings Form */}
           <Card className="shadow-xl space-y-6">
             <div className="flex items-center gap-2 mb-2">
               <Cpu className="w-5 h-5 text-zarinpal-blue" />
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">۱. ایجنت اصلی (Primary AI Agent)</h2>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">ارائه‌دهنده هوش مصنوعی</h2>
             </div>
 
             <form onSubmit={handleSaveAI} className="space-y-6">
@@ -432,71 +325,6 @@ export default function AdminSettingsPage() {
                 </div>
               )}
 
-              {/* Backup Agent Section (Failover) */}
-              <div className="p-5 rounded-3xl bg-amber-500/5 border border-amber-500/20 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <ArrowRightLeft className="w-5 h-5 text-zarinpal-gold" />
-                    <h3 className="font-extrabold text-xs text-slate-900 dark:text-slate-100">
-                      ۲. ایجنت بکاپ و پشتیبان اضطراری (Backup Agent Failover)
-                    </h3>
-                  </div>
-
-                  <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={autoFailoverEnabled}
-                      onChange={(e) => setAutoFailoverEnabled(e.target.checked)}
-                      className="rounded text-zarinpal-gold focus:ring-zarinpal-gold"
-                    />
-                    <span>سوئیچ خودکار در صورت اتمام توکن</span>
-                  </label>
-                </div>
-
-                <p className="text-[11px] text-slate-500 leading-relaxed">
-                  در صورتی که توکن‌های ایجنت اول به پایان برسد یا خطای محدودیت کوئری (HTTP 429) دریافت شود، سیستم بلافاصله و بدون وقفه پردازش را به ایجنت بکاپ زیر واگذار می‌کند.
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">سرویس بکاپ:</label>
-                    <select
-                      value={backupProvider}
-                      onChange={(e) => setBackupProvider(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs"
-                    >
-                      <option value="openai">OpenAI</option>
-                      <option value="gemini">Google Gemini (کلید دوم)</option>
-                      <option value="ollama">Ollama لوکال</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">مدل بکاپ:</label>
-                    <input
-                      type="text"
-                      value={backupModel}
-                      onChange={(e) => setBackupModel(e.target.value)}
-                      placeholder="gpt-4o-mini"
-                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono text-left"
-                      dir="ltr"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">کلید API بکاپ:</label>
-                    <input
-                      type="password"
-                      value={backupApiKey}
-                      onChange={(e) => setBackupApiKey(e.target.value)}
-                      placeholder="sk-..."
-                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-mono text-left"
-                      dir="ltr"
-                    />
-                  </div>
-                </div>
-              </div>
-
               {/* Action Buttons */}
               <div className="flex flex-wrap items-center gap-3 pt-2">
                 <button
@@ -505,7 +333,7 @@ export default function AdminSettingsPage() {
                   className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-zarinpal-blue hover:bg-blue-600 text-white font-bold text-xs shadow-md shadow-blue-500/25 transition disabled:opacity-50"
                 >
                   {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  <span>ذخیره پیکربندی ایجنت‌ها</span>
+                  <span>ذخیره پیکربندی هوش مصنوعی</span>
                 </button>
 
                 <button
@@ -529,7 +357,7 @@ export default function AdminSettingsPage() {
           </Card>
         </div>
 
-        {/* Live Test Results & Checkpointing Info Card */}
+        {/* Live Test Results */}
         <div className="space-y-6">
           <Card className="shadow-xl space-y-4">
             <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
@@ -563,16 +391,6 @@ export default function AdminSettingsPage() {
             )}
           </Card>
 
-          {/* Checkpoint & Resumability Feature Card */}
-          <Card className="shadow-xl bg-slate-900 text-white border-none space-y-3">
-            <h4 className="font-bold text-xs flex items-center gap-1.5 text-emerald-400">
-              <Layers className="w-4 h-4" />
-              <span>مکانیزم ذخیره وضعیت و ادامه کار (Zero Token Waste)</span>
-            </h4>
-            <p className="text-[11px] text-slate-300 leading-relaxed">
-              تمامی گام‌های تحلیلی ایجنت دارای مکانیزم Checkpointing هستند. در صورت قطعی اتصال در میانه تحلیل، پس از برقراری مجدد اتصال، پردازش دقیقاً از همان گام قطع‌شده ادامه می‌یابد و هیچ توکن اضافی برای مراحل تکمیل‌شده قبلی مصرف نخواهد شد.
-            </p>
-          </Card>
         </div>
 
       </div>

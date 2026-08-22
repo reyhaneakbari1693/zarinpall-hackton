@@ -1,6 +1,7 @@
 'use client';
 
 import { X, Download, Calculator, Calendar, CheckCircle2, ShieldCheck, FileSpreadsheet } from 'lucide-react';
+import { csvCell } from '../../lib/csv';
 
 interface TraceabilityModalProps {
   isOpen: boolean;
@@ -13,12 +14,7 @@ export function TraceabilityModal({ isOpen, onClose, title, evidence }: Traceabi
   if (!isOpen) return null;
 
   const data = typeof evidence === 'string' ? { raw: evidence } : evidence || {};
-  const records = data.sample_records || [
-    { session_key: 'sess_88192a01', try_seq: 1, amount: 2500000, psp_code: 'PSP-01', try_status: 'Failed', created_at: '2026-08-20 11:20:00' },
-    { session_key: 'sess_88192a02', try_seq: 2, amount: 1450000, psp_code: 'PSP-02', try_status: 'Verified', created_at: '2026-08-20 11:45:00' },
-    { session_key: 'sess_88192a03', try_seq: 1, amount: 4800000, psp_code: 'PSP-01', try_status: 'Failed', created_at: '2026-08-20 12:10:00' },
-    { session_key: 'sess_88192a04', try_seq: 1, amount: 950000, psp_code: 'PSP-03', try_status: 'Verified', created_at: '2026-08-20 12:35:00' },
-  ];
+  const records = data.sample_records || [];
 
   const handleExportCSV = () => {
     try {
@@ -26,13 +22,13 @@ export function TraceabilityModal({ isOpen, onClose, title, evidence }: Traceabi
       const csvRows = [
         headers.join(','),
         ...records.map((r: any) => [
-          r.session_key || 'sess_item',
-          r.try_seq || 1,
+          r.session_key || '',
+          r.try_seq ?? 0,
           r.amount || 0,
-          `"${r.psp_code || 'شاپرک'}"`,
-          `"${r.try_status === 'Verified' ? 'موفق' : 'ناموفق'}"`,
-          `"${r.created_at || '-'}"`
-        ].join(','))
+          r.psp_code || '',
+          r.try_status === 'Verified' ? 'موفق' : 'ناموفق',
+          r.created_at || '-',
+        ].map(csvCell).join(','))
       ];
 
       // Add UTF-8 BOM for perfect Excel compatibility with Persian characters
@@ -51,20 +47,9 @@ export function TraceabilityModal({ isOpen, onClose, title, evidence }: Traceabi
     }
   };
 
-  const getPersianFormula = (formulaStr: string) => {
-    if (!formulaStr) return 'تعداد سشن‌های متأثر × میانگین مبلغ تراکنش';
-    if (formulaStr.includes('SUM') || formulaStr.includes('amount')) {
-      return 'مجموع مبالغ سبدهای خرید ناتمام ناشی از اختلال موقت';
-    }
-    if (formulaStr.includes('retry') || formulaStr.includes('try_seq')) {
-      return 'نسبت موفقیت در تلاش‌های متوالی مشتریان';
-    }
-    return 'محاسبه تجمیعی بر پایه تراکنش‌های ثبت‌شده در شبکه شاپرک';
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fadeIn font-vazirmatn">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-3xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div role="dialog" aria-modal="true" aria-labelledby="traceability-title" className="bg-white dark:bg-slate-900 rounded-3xl max-w-3xl w-full border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
         
         {/* Header */}
         <div className="flex items-center justify-between p-5 sm:p-6 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/50 shrink-0">
@@ -74,12 +59,13 @@ export function TraceabilityModal({ isOpen, onClose, title, evidence }: Traceabi
             </div>
             <div>
               <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">مستندات و منبع محاسباتی (Audit Trail)</span>
-              <h2 className="text-base font-extrabold text-slate-900 dark:text-slate-100">{title}</h2>
+              <h2 id="traceability-title" className="text-base font-extrabold text-slate-900 dark:text-slate-100">{title}</h2>
             </div>
           </div>
 
           <button
             onClick={onClose}
+            aria-label="بستن پنجره ردیابی‌پذیری"
             className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
           >
             <X className="w-5 h-5" />
@@ -97,7 +83,7 @@ export function TraceabilityModal({ isOpen, onClose, title, evidence }: Traceabi
                 <span>روش و منطق محاسبه (Business Logic)</span>
               </div>
               <p className="text-xs text-slate-800 dark:text-slate-200 font-semibold leading-relaxed">
-                {getPersianFormula(data.formula)}
+                {data.formula || 'فرمول محاسبه برای این خروجی ثبت نشده است.'}
               </p>
             </div>
 
@@ -107,7 +93,7 @@ export function TraceabilityModal({ isOpen, onClose, title, evidence }: Traceabi
                 <span>بازه زمانی و سوابق بررسی‌شده</span>
               </div>
               <p className="text-xs text-slate-800 dark:text-slate-200 font-semibold">
-                {data.time_window || '۳۰ روز اخیر'} ({data.affected_rows_count ? Number(data.affected_rows_count).toLocaleString('fa-IR') : `${records.length}`} تراکنش متأثر)
+                {data.time_window || data.target_period || 'بازه در پاسخ ثبت نشده است'} ({Number(data.affected_rows_count ?? records.length).toLocaleString('fa-IR')} سطر/سشن متأثر)
               </p>
             </div>
           </div>

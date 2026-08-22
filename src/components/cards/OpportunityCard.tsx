@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ArrowLeft, CheckCircle2, AlertTriangle, TrendingUp, Sparkles, Activity, ShieldCheck, ChevronDown, ChevronUp, DollarSign, FileSpreadsheet, List, Download } from 'lucide-react';
 import { TraceabilityModal } from '../common/TraceabilityModal';
+import { csvCell } from '../../lib/csv';
 
 export function OpportunityCard({ opp }: { opp: any }) {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -40,11 +41,7 @@ export function OpportunityCard({ opp }: { opp: any }) {
   const styles = getSeverityStyles(opp.severity);
   const Icon = styles.icon;
   const trace = opp.traceability || {};
-  const sampleRecords = trace.sample_records || [
-    { session_key: 'sess_88192a01', try_seq: 1, amount: 2500000, psp_code: 'PSP-01', try_status: 'Failed', created_at: '2026-08-20 11:20:00' },
-    { session_key: 'sess_88192a02', try_seq: 2, amount: 1450000, psp_code: 'PSP-02', try_status: 'Verified', created_at: '2026-08-20 11:45:00' },
-    { session_key: 'sess_88192a03', try_seq: 1, amount: 4800000, psp_code: 'PSP-01', try_status: 'Failed', created_at: '2026-08-20 12:10:00' },
-  ];
+  const sampleRecords = opp.sample_transactions || trace.sample_records || [];
 
   const handleQuickDownloadCSV = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -53,13 +50,13 @@ export function OpportunityCard({ opp }: { opp: any }) {
       const csvRows = [
         headers.join(','),
         ...sampleRecords.map((r: any) => [
-          r.session_key || 'sess_item',
-          r.try_seq || 1,
-          r.amount || 0,
-          `"${r.psp_code || 'شاپرک'}"`,
-          `"${r.try_status === 'Verified' ? 'موفق' : 'ناموفق'}"`,
-          `"${r.created_at || '-'}"`
-        ].join(','))
+          r.session_key || '',
+          r.try_seq ?? '',
+          r.amount_irr || r.amount || 0,
+          r.psp_code || '',
+          r.status_fa || (r.try_status === 'Verified' ? 'موفق' : 'ناموفق'),
+          r.created_at || '-',
+        ].map(csvCell).join(','))
       ];
 
       const blob = new Blob(['\uFEFF' + csvRows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });

@@ -47,12 +47,24 @@ def get_platform_admin_overview(
             params.append(f"%{category_filter}%")
 
         where_sql = " AND ".join(where_clauses)
+        health_expr = "(100.0 * SUM(CASE WHEN session_status='Verified' THEN 1 ELSE 0 END) / NULLIF(COUNT(*),0))"
+        having_sql = ""
+        if status_filter == "healthy":
+            having_sql = f"HAVING {health_expr} >= 69.5"
+        elif status_filter == "warning":
+            having_sql = f"HAVING {health_expr} >= 39.5 AND {health_expr} < 69.5"
+        elif status_filter == "critical":
+            having_sql = f"HAVING {health_expr} < 39.5"
 
         # Count total matching merchants
         count_sql = f"""
-            SELECT COUNT(DISTINCT merchant_key) as total_filtered
-            FROM fact_payment_sessions
-            WHERE {where_sql}
+            SELECT COUNT(*) as total_filtered FROM (
+                SELECT merchant_key, category_title
+                FROM fact_payment_sessions
+                WHERE {where_sql}
+                GROUP BY merchant_key, category_title
+                {having_sql}
+            ) filtered_merchants
         """
         count_row = db.execute(count_sql, params).fetchone()
         total_filtered = count_row["total_filtered"] if count_row else 0
@@ -72,6 +84,7 @@ def get_platform_admin_overview(
             FROM fact_payment_sessions
             WHERE {where_sql}
             GROUP BY merchant_key, category_title
+            {having_sql}
             ORDER BY gmv DESC
             LIMIT ? OFFSET ?
         """
@@ -83,7 +96,8 @@ def get_platform_admin_overview(
             v = r["verified"] or 0
             g = r["gmv"] or 0
             rate = round((v / s) * 100, 1) if s > 0 else 0
-            health_score = int(min(100, rate * 1.1))
+            # امتیاز سلامت عیناً نرخ موفقیت محاسبه‌شده است؛ ضریب حدسی ممنوع است.
+            health_score = int(round(rate))
             
             # Categorize health
             if health_score >= 70:
@@ -95,14 +109,6 @@ def get_platform_admin_overview(
             else:
                 h_status = "بحرانی"
                 h_color = "rose"
-
-            if status_filter and status_filter != "ALL":
-                if status_filter == "healthy" and health_score < 70:
-                    continue
-                if status_filter == "warning" and (health_score < 40 or health_score >= 70):
-                    continue
-                if status_filter == "critical" and health_score >= 40:
-                    continue
 
             merchants_list.append({
                 "merchant_key": r["merchant_key"],
@@ -125,7 +131,7 @@ def get_platform_admin_overview(
                 psp_code,
                 COUNT(*) as total_attempts,
                 SUM(CASE WHEN try_status='Verified' THEN 1 ELSE 0 END) as verified_attempts,
-                SUM(CASE WHEN try_status!='Verified' THEN 1 ELSE 0 END) as failed_attempts,
+                SUM(CASE WHEN try_status='Failed' THEN 1 ELSE 0 END) as failed_attempts,
                 SUM(CASE WHEN try_status='Verified' THEN amount ELSE 0 END) as verified_gmv
             FROM fact_payment_attempts
             WHERE psp_code IS NOT NULL
@@ -161,7 +167,7 @@ def get_platform_admin_overview(
             "pagination": {
                 "page": page,
                 "limit": limit,
-                "total_merchants": total_filtered or tot_row["total_merchants"] or 0,
+                "total_merchants": total_filtered,
                 "total_pages": max(1, (total_filtered + limit - 1) // limit) if total_filtered else 1
             },
             "merchants": merchants_list,

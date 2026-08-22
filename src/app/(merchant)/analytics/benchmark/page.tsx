@@ -6,6 +6,7 @@ import { Card } from '../../../../components/ui/Card';
 import { LoadingSpinner } from '../../../../components/ui/LoadingSpinner';
 import { DateRangePicker, DateRange } from '../../../../components/dashboard/DateRangePicker';
 import { EmptyStateAlert } from '../../../../components/common/EmptyStateAlert';
+import { apiJson } from '../../../../lib/api';
 import {
   ResponsiveContainer,
   BarChart,
@@ -29,8 +30,7 @@ export default function BenchmarkPage() {
       q += `&start_date=${encodeURIComponent(range.startDate)}&end_date=${encodeURIComponent(range.endDate)}`;
     }
 
-    fetch(`/api/benchmark?${q}`)
-      .then((res) => res.json())
+    apiJson(`/api/benchmark?${q}`)
       .then((d) => {
         setData(d.benchmark || d);
         setLoading(false);
@@ -51,21 +51,21 @@ export default function BenchmarkPage() {
 
   const hasData = data?.has_data !== false;
 
-  const mRateNum = Number(data?.merchant_success_rate ?? 65.4);
-  const medianRateNum = Number(data?.category_median_success_rate ?? 62.1);
-  const topRateNum = Number(data?.category_top_25_success_rate ?? 74.8);
+  const mRateNum = Number(data?.merchant_success_rate ?? 0);
+  const medianRateNum = Number(data?.category_median_success_rate ?? 0);
+  const topRateNum = Number(data?.category_top_25_success_rate ?? 0);
 
-  const mRate = isNaN(mRateNum) ? '65.4' : mRateNum.toFixed(1);
-  const medianRate = isNaN(medianRateNum) ? '62.1' : medianRateNum.toFixed(1);
-  const topRate = isNaN(topRateNum) ? '74.8' : topRateNum.toFixed(1);
+  const mRate = isNaN(mRateNum) ? '0.0' : mRateNum.toFixed(1);
+  const medianRate = isNaN(medianRateNum) ? '0.0' : medianRateNum.toFixed(1);
+  const topRate = isNaN(topRateNum) ? '0.0' : topRateNum.toFixed(1);
 
-  const recoverable = Number(data?.monthly_recoverable_revenue_irr ?? 78500000);
+  const recoverable = Number(data?.monthly_recoverable_revenue_irr ?? 0);
   const recoverableSafe = isNaN(recoverable) ? 0 : recoverable;
 
   const chartData = [
-    { name: 'فروشگاه شما', rate: isNaN(mRateNum) ? 65.4 : mRateNum, fill: '#3B82F6' },
-    { name: 'میانگین هم‌صنفان', rate: isNaN(medianRateNum) ? 62.1 : medianRateNum, fill: '#94A3B8' },
-    { name: '۲۵٪ برتر صنف', rate: isNaN(topRateNum) ? 74.8 : topRateNum, fill: '#10B981' },
+    { name: 'فروشگاه شما', rate: isNaN(mRateNum) ? 0 : mRateNum, fill: '#3B82F6' },
+    { name: 'میانه هم‌صنفان', rate: isNaN(medianRateNum) ? 0 : medianRateNum, fill: '#94A3B8' },
+    { name: '۲۵٪ برتر صنف', rate: isNaN(topRateNum) ? 0 : topRateNum, fill: '#10B981' },
   ];
 
   return (
@@ -78,7 +78,7 @@ export default function BenchmarkPage() {
             <span>تحلیل وضعیت در مقایسه با هم‌صنفان (Peer Benchmark)</span>
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            مقایسه شاخص‌های کلیدی پرداخت فروشگاه شما با میانگین گروهی کسب‌وکارهای مشابه در صنف «{data?.category_title || 'خدمات دیجیتال و پرداخت'}»
+            مقایسه شاخص‌های کلیدی پرداخت با داده‌های تجمیعی و ناشناس صنف «{data?.category_title || '—'}»
           </p>
         </div>
 
@@ -114,7 +114,7 @@ export default function BenchmarkPage() {
                 {mRate}٪
               </div>
               <span className="text-[11px] text-slate-400">
-                از هر ۱۰۰ مشتری، {Math.round(Number(mRate) || 65)} نفر خریدشان موفق بوده
+                از هر ۱۰۰ سشن، حدود {Math.round(Number(mRate) || 0).toLocaleString('fa-IR')} سشن موفق بوده است
               </span>
             </Card>
 
@@ -141,7 +141,7 @@ export default function BenchmarkPage() {
               <div className="flex justify-between items-center">
                 <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <Award className="w-5 h-5 text-zarinpal-gold" />
-                  <span>نمودار مقایسه فروش در صنف «{data?.category_title || 'ارائه دهنده خدمات اینترنت'}»</span>
+                  <span>نمودار مقایسه نرخ تبدیل در صنف «{data?.category_title || '—'}»</span>
                 </h2>
                 <span className="text-xs text-slate-400">درصد موفقیت پرداخت</span>
               </div>
@@ -181,13 +181,13 @@ export default function BenchmarkPage() {
                 </div>
                 
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  وضعیت پرداخت فروشگاه شما با نرخ <strong className="text-zarinpal-blue font-mono font-bold">{mRate}٪</strong> بالاتر از میانگین معمول صنف (<strong className="font-mono font-bold">{medianRate}٪</strong>) قرار دارد؛ این یعنی اعتماد مشتریان به خرید از سایت شما خوب است.
+                  نرخ تبدیل سشن شما <strong className="text-zarinpal-blue font-mono font-bold">{mRate}٪</strong> است و نسبت به میانه امن صنف (<strong className="font-mono font-bold">{medianRate}٪</strong>)، {(mRateNum - medianRateNum).toLocaleString('fa-IR', { maximumFractionDigits: 1, signDisplay: 'always' })} واحد درصد فاصله دارد.
                 </p>
 
                 <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-1 text-xs">
                   <span className="font-bold text-slate-700 dark:text-slate-300">💡 رمز موفقیت فروشگاه‌های برتر:</span>
                   <p className="text-slate-500 leading-relaxed text-[11px]">
-                    سایت‌های لیدر صنف با کاهش مراحل ورود اطلاعات کارت و استفاده از قابلیت مسیریابی خودکار به سریع‌ترین درگاه، نرخ خود را به <strong className="text-emerald-600 font-mono font-bold">{topRate}٪</strong> رسانده‌اند.
+                    چارک بالای همین کوهورت نرخ <strong className="text-emerald-600 font-mono font-bold">{topRate}٪</strong> دارد. علت اختلاف باید در صفحه تحلیل PSP و سشن‌های بدون تلاش بررسی شود؛ از این داده به‌تنهایی علت‌سازی نمی‌کنیم.
                   </p>
                 </div>
               </div>

@@ -6,6 +6,7 @@ import { Card } from '../../../../components/ui/Card';
 import { LoadingSpinner } from '../../../../components/ui/LoadingSpinner';
 import { DateRangePicker, DateRange } from '../../../../components/dashboard/DateRangePicker';
 import { EmptyStateAlert } from '../../../../components/common/EmptyStateAlert';
+import { apiJson } from '../../../../lib/api';
 import { CustomPieTooltip } from '../../../../components/common/CustomChartTooltip';
 import {
   ResponsiveContainer,
@@ -33,9 +34,9 @@ export default function PaymentsPage() {
 
     try {
       const [fRes, pRes, rRes] = await Promise.all([
-        fetch(`/api/payments/funnel?${q}`).then((r) => r.json()),
-        fetch(`/api/payments/psp?${q}`).then((r) => r.json()),
-        fetch(`/api/payments/retry?${q}`).then((r) => r.json()),
+        apiJson(`/api/payments/funnel?${q}`),
+        apiJson(`/api/payments/psp?${q}`),
+        apiJson(`/api/payments/retry?${q}`),
       ]);
 
       setFunnelData(fRes.funnel || []);
@@ -60,8 +61,8 @@ export default function PaymentsPage() {
 
   const pspPieData = pspData.map((p) => ({
     name: p.psp_code,
-    value: p.total_attempts || 1,
-  }));
+    value: Number(p.total_attempts || 0),
+  })).filter((p) => p.value > 0);
 
   return (
     <div className="space-y-8 animate-fadeIn pb-12 font-vazirmatn">
@@ -73,7 +74,7 @@ export default function PaymentsPage() {
             <span>تحلیل پرداخت‌ها و درگاه‌ها (Payment Funnel & PSPs)</span>
           </h1>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            بررسی قیف ۳ مرحله‌ای سشن‌ها، سهم و کیفیت درگاه‌های پرداخت، و رفتار مشتریان در تلاش‌های مجدد
+            بررسی قیف ۵ مرحله‌ای سشن‌ها، سهم و کیفیت درگاه‌های پرداخت، و رفتار مشتریان در تلاش‌های مجدد
           </p>
         </div>
 

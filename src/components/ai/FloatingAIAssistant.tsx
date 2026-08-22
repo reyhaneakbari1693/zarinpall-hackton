@@ -3,8 +3,11 @@
 import { useState, useRef, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { Bot, Sparkles, X, Send, Maximize2, Minimize2, Loader2 } from 'lucide-react';
+import { apiFetch } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
 
 export function FloatingAIAssistant() {
+  const { user, isAuthenticated } = useAuth();
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -44,13 +47,17 @@ export function FloatingAIAssistant() {
     setIsLoading(true);
 
     try {
-      const res = await fetch('/api/ai/chat', {
+      const res = await apiFetch('/api/ai/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: userMessage.content, conversation_id: 'default' }),
+        body: JSON.stringify({
+          message: userMessage.content,
+          history: messages.slice(-8).map((item) => ({ role: item.role, content: item.content })),
+        }),
       });
       const data = await res.json();
-      
+      if (!res.ok) throw new Error(data.detail || 'پاسخ سرویس تحلیل معتبر نبود.');
+
       setMessages(prev => [
         ...prev,
         { id: (Date.now() + 1).toString(), role: 'assistant', content: data.reply || 'متأسفم، در ارتباط با سرویس خطایی رخ داد.' }
@@ -64,6 +71,8 @@ export function FloatingAIAssistant() {
       setIsLoading(false);
     }
   };
+
+  if (!isAuthenticated || user?.role !== 'merchant') return null;
 
   return (
     <>
@@ -123,7 +132,7 @@ export function FloatingAIAssistant() {
           {messages.map((msg) => (
             <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
               <div
-                className={`max-w-[85%] rounded-2xl p-3.5 text-sm leading-relaxed ${
+                className={`max-w-[85%] rounded-2xl p-3.5 text-sm leading-relaxed whitespace-pre-wrap ${
                   msg.role === 'user'
                     ? 'bg-zarinpal-blue text-white rounded-tr-sm'
                     : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-100 dark:border-slate-700 rounded-tl-sm shadow-sm'

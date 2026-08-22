@@ -18,3 +18,11 @@ description: استانداردهای تست‌های واحد محاسبات م
    - پذیرندگانی با تعداد تراکنش صفر یا کمتر از حدنصاب بنچمارک.
 3. **تست‌های یکپارچگی API (Integration & E2E Tests):**
    - تست کامل چرخه دریافت فیلتر زمانی، اعمال شرط پذیرنده و برگرداندن پاسخ ساختاریافته.
+
+## دستورات پذیرش پروژه
+- `npm run build`
+- `npm test`
+- `backend/.venv/bin/python -m unittest -v tests/test_backend.py`
+- با API فعال: `backend/.venv/bin/python scripts/smoke_api.py`
+
+نتیجه باید شامل clean database empty state، idempotency، جدایی سشن/تلاش، tenant isolation، SQL injection probe، تاریخ شمسی، ورود دو نقش و مرورگر در سه viewport باشد.

@@ -5,11 +5,18 @@
   "main": "backend/main.py",
   "scripts": {
     "dev": "concurrently --names \"API,WEB\" -c \"blue,green\" \"npm run start:api\" \"npm run start:web\"",
-    "start:api": "backend/.venv/bin/python3 -m uvicorn backend.main:app --host 0.0.0.0 --port 4000",
+    "project:start": "node scripts/project.mjs start",
+    "project:stop": "node scripts/project.mjs stop",
+    "project:restart": "node scripts/project.mjs restart",
+    "project:status": "node scripts/project.mjs status",
+    "project:logs": "node scripts/project.mjs logs",
+    "project:setup": "node scripts/project.mjs setup",
+    "start:api": "node scripts/start-api.mjs",
     "start:web": "next dev -p 3000",
+    "start:web:prod": "next start -p 3000",
     "build": "next build",
     "seed:sample": "tsx apps/worker/src/ingest.ts data/samples/sample_transactions.csv sample_job",
-    "seed:full": "tsx apps/worker/src/ingest.ts data/raw/other_challenge_data.csv full_job",
+    "seed:full": "node scripts/start-api.mjs --ingest",
     "test": "npx tsx --test tests/analytics.test.ts"
   },
   "keywords": [

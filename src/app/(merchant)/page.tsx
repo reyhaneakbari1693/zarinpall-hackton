@@ -21,8 +21,10 @@ import {
   YAxis,
   CartesianGrid,
 } from 'recharts';
+import { apiJson } from '../../lib/api';
+import { toPersianDigits } from '../../lib/utils';
 
-const PIE_COLORS = ['#10B981', '#F43F5E'];
+const PIE_COLORS = ['#10B981', '#F43F5E', '#F59E0B'];
 
 type CardType = 'gmv' | 'conversion' | 'sessions' | 'lost';
 
@@ -41,8 +43,8 @@ export default function MerchantDashboard() {
     }
 
     Promise.all([
-      fetch(`/api/overview?${q}`).then((r) => r.json()),
-      fetch(`/api/analytics/time?${q}`).then((r) => r.json()),
+      apiJson(`/api/overview?${q}`),
+      apiJson(`/api/analytics/time?${q}`),
     ])
       .then(([overviewData, timeResp]) => {
         setData(overviewData);
@@ -66,11 +68,13 @@ export default function MerchantDashboard() {
   const hasData = data?.has_data !== false;
   const kpis = data?.kpis || {};
   const hourly = timeData?.hourly_distribution || [];
+  const topOpportunity = data?.top_opportunities?.[0];
 
   const pieData = [
     { name: 'سشن‌های موفق', value: kpis.verified_sessions || 0 },
-    { name: 'سشن‌های ناموفق / رهاشده', value: kpis.failed_sessions || 0 },
-  ];
+    { name: 'سشن‌های ناموفق قطعی', value: kpis.failed_sessions || 0 },
+    { name: 'سایر وضعیت‌ها', value: kpis.other_status_sessions || 0 },
+  ].filter((item) => item.value > 0);
 
   return (
     <div className="space-y-8 animate-fadeIn pb-12 font-vazirmatn">
@@ -118,17 +122,15 @@ export default function MerchantDashboard() {
               value={kpis.verified_gmv_formatted || '۰ ریال'}
               subtitle={kpis.verified_gmv_toman ? `معادل ${kpis.verified_gmv_toman}` : 'مجموع درآمد تایید شده'}
               icon={DollarSign}
-              trend={{ value: '+۱۲.۴٪ نسبت به دوره قبل', isPositive: true }}
               isActive={activeCard === 'gmv'}
               onClick={() => setActiveCard('gmv')}
             />
 
             <KPICard
               title="نرخ تبدیل سشن (Conversion Rate)"
-              value={`${kpis.conversion_rate_percent || 0}٪`}
+              value={`${toPersianDigits(kpis.conversion_rate_percent || 0)}٪`}
               subtitle="نسبت سشن‌های موفق به کل قصد خریدها"
               icon={TrendingUp}
-              trend={{ value: '+۳.۱٪ بالاتر از هم‌صنفان', isPositive: true }}
               isActive={activeCard === 'conversion'}
               onClick={() => setActiveCard('conversion')}
             />
@@ -138,17 +140,15 @@ export default function MerchantDashboard() {
               value={kpis.total_sessions ? Number(kpis.total_sessions).toLocaleString('fa-IR') : '۰'}
               subtitle={`${Number(kpis.verified_sessions || 0).toLocaleString('fa-IR')} سشن تایید شده`}
               icon={CheckCircle2}
-              trend={{ value: '+۸.۵٪ رشد مشتریان', isPositive: true }}
               isActive={activeCard === 'sessions'}
               onClick={() => setActiveCard('sessions')}
             />
 
             <KPICard
-              title="فروش از دست رفته (قابل بازیابی)"
+              title="ارزش سشن‌های ناموفق"
               value={kpis.lost_gmv_formatted || '۰ ریال'}
-              subtitle="ارزش سبدهای رهاشده و خطای درگاه"
+              subtitle="جمع مبلغ سشن‌های Failed؛ بدون ادعای بازیابی کامل"
               icon={AlertTriangle}
-              trend={{ value: '-۴.۲٪ کاهش نرخ شکست', isPositive: true }}
               isActive={activeCard === 'lost'}
               onClick={() => setActiveCard('lost')}
             />
@@ -249,12 +249,12 @@ export default function MerchantDashboard() {
                 <div className="p-4 rounded-2xl bg-blue-50/50 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-800/30 space-y-2">
                   <span className="text-xs font-bold text-zarinpal-blue flex items-center gap-1.5">
                     <Sparkles className="w-4 h-4 text-zarinpal-gold" />
-                    <span>توصیه هوشمند سیستم</span>
+                    <span>{topOpportunity ? topOpportunity.title_fa : 'وضعیت تحلیل داده‌محور'}</span>
                   </span>
                   <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    با فعال‌سازی مکانیزم مسیریابی هوشمند در ساعات پیک (۱۲ تا ۱۶) می‌توانید تا{' '}
-                    <strong className="text-emerald-600 dark:text-emerald-400">{kpis.lost_gmv_formatted || '۰ ریال'}</strong>{' '}
-                    از فروش از دست رفته را بازیابی نمایید.
+                    {topOpportunity
+                      ? `${topOpportunity.action_fa} اثر مالی محاسبه‌شده این رخداد: ${topOpportunity.financial_impact_formatted}.`
+                      : 'در این بازه فرصت قابل استنادی استخراج نشده است؛ هیچ توصیه یا عدد جایگزین نمایش داده نمی‌شود.'}
                   </p>
                 </div>
 
@@ -278,7 +278,7 @@ export default function MerchantDashboard() {
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                   <PieIcon className="w-4 h-4 text-zarinpal-blue" />
-                  <span>نسبت سشن‌های موفق به ناموفق</span>
+                  <span>توزیع وضعیت سشن‌های پرداخت</span>
                 </h3>
               </div>
 
@@ -311,7 +311,7 @@ export default function MerchantDashboard() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                  <span className="text-slate-600 dark:text-slate-400">ناموفق:</span>
+                  <span className="text-slate-600 dark:text-slate-400">ناموفق قطعی:</span>
                   <strong className="font-mono">{Number(kpis.failed_sessions || 0).toLocaleString('fa-IR')}</strong>
                 </div>
               </div>

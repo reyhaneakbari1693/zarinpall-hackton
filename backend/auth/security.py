@@ -1,25 +1,55 @@
 import os
 import hashlib
 import hmac
+import secrets
 import jwt
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Optional, Dict, Any
 from fastapi import HTTPException, status, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", "zarinpal_merchant_intelligence_super_secret_jwt_key_2026")
+def _load_or_create_secret() -> str:
+    configured = os.getenv("JWT_SECRET_KEY", "").strip()
+    if configured:
+        return configured
+    secret_path = Path(__file__).resolve().parents[2] / "data" / ".jwt_secret"
+    secret_path.parent.mkdir(parents=True, exist_ok=True)
+    if secret_path.exists():
+        return secret_path.read_text(encoding="utf-8").strip()
+    import secrets
+    value = secrets.token_urlsafe(48)
+    secret_path.write_text(value, encoding="utf-8")
+    try:
+        secret_path.chmod(0o600)
+    except OSError:
+        pass
+    return value
+
+
+SECRET_KEY = _load_or_create_secret()
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 days
 
 security_bearer = HTTPBearer(auto_error=False)
 
 def hash_password(password: str) -> str:
-    # Standard SHA-256 with HMAC secret salt for high performance & universal Python 3.14 compatibility
-    salt = "zarinpal_salt_2026"
-    return hmac.new(salt.encode("utf-8"), password.encode("utf-8"), hashlib.sha256).hexdigest()
+    salt = secrets.token_bytes(16)
+    iterations = 310_000
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+    return f"pbkdf2_sha256${iterations}${salt.hex()}${digest.hex()}"
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return hmac.compare_digest(hash_password(plain_password), hashed_password)
+    try:
+        algorithm, rounds, salt_hex, digest_hex = hashed_password.split("$", 3)
+        if algorithm != "pbkdf2_sha256":
+            return False
+        calculated = hashlib.pbkdf2_hmac(
+            "sha256", plain_password.encode("utf-8"), bytes.fromhex(salt_hex), int(rounds)
+        ).hex()
+        return hmac.compare_digest(calculated, digest_hex)
+    except (ValueError, TypeError):
+        return False
 
 # Seeded users for the platform
 USERS_DB = {
@@ -77,13 +107,11 @@ def decode_access_token(token: str) -> Dict[str, Any]:
 
 def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer)) -> Dict[str, Any]:
     if not credentials:
-        return {
-            "username": "M145",
-            "email": "merchant@zarinpal.com",
-            "full_name": "فروشگاه پذیرنده M145",
-            "role": "merchant",
-            "merchant_key": "M145"
-        }
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="برای دسترسی به این بخش ابتدا وارد حساب کاربری شوید",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     token = credentials.credentials
     payload = decode_access_token(token)
     username: str = payload.get("sub")
@@ -92,14 +120,14 @@ def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depen
     
     user = USERS_DB.get(username)
     if user is None:
-        return {
-            "username": username,
-            "email": payload.get("email", ""),
-            "full_name": payload.get("full_name", username),
-            "role": payload.get("role", "merchant"),
-            "merchant_key": payload.get("merchant_key", "M145")
-        }
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="حساب کاربری این توکن دیگر معتبر نیست")
     return user
+
+
+def require_merchant(current_user: Dict[str, Any] = Depends(get_current_user)):
+    if current_user.get("role") != "merchant" or not current_user.get("merchant_key"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="این بخش فقط برای پذیرندگان در دسترس است")
+    return current_user
 
 def require_admin(current_user: Dict[str, Any] = Depends(get_current_user)):
     if current_user.get("role") != "admin":

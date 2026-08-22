@@ -15,7 +15,7 @@ AGENT_TOOLS_SCHEMA = [
         "parameters": {
             "type": "object",
             "properties": {
-                "merchant_key": {"type": "string", "description": "شناسه یکتای پذیرنده (پیش‌فرض: M145)"}
+                "merchant_key": {"type": "string", "description": "شناسه یکتای پذیرنده که از توکن ورود تعیین می‌شود"}
             },
             "required": ["merchant_key"]
         }
@@ -77,7 +77,7 @@ AGENT_TOOLS_SCHEMA = [
     }
 ]
 
-def get_agent_full_context(merchant_key: str = "M145") -> dict:
+def get_agent_full_context(merchant_key: str) -> dict:
     """Returns complete semantic intelligence context formatted for external AI agents."""
     return {
         "status": "success",
@@ -95,13 +95,13 @@ def get_agent_full_context(merchant_key: str = "M145") -> dict:
         "available_tools": AGENT_TOOLS_SCHEMA,
     }
 
-def get_agent_code_snippets(merchant_key: str = "M145") -> dict:
+def get_agent_code_snippets(merchant_key: str) -> dict:
     return {
         "python": f"""# Zarinpal Intelligence Agent Tool for Python (LangChain / OpenAI / CrewAI)
 import requests
 
 def get_zarinpal_intelligence(query_type: str = "all"):
-    headers = {{"Authorization": "Bearer zp_live_agent_{merchant_key}_sec"}}
+    headers = {{"Authorization": "Bearer <JWT_ISSUED_BY_LOGIN>"}}
     url = f"http://localhost:4000/api/v1/agent/intelligence?merchant_key={merchant_key}"
     response = requests.get(url, headers=headers)
     return response.json()
@@ -120,14 +120,14 @@ import axios from 'axios';
 export async function fetchZarinpalInsights(merchantKey: string = '{merchant_key}') {{
   const response = await axios.get('http://localhost:4000/api/v1/agent/intelligence', {{
     params: {{ merchant_key: merchantKey }},
-    headers: {{ Authorization: 'Bearer zp_live_agent_{merchant_key}_sec' }}
+    headers: {{ Authorization: 'Bearer <JWT_ISSUED_BY_LOGIN>' }}
   }});
   return response.data;
 }}
 """,
         "curl": f"""# Query Zarinpal Merchant Intelligence REST API
 curl -X GET "http://localhost:4000/api/v1/agent/intelligence?merchant_key={merchant_key}" \\
-     -H "Authorization: Bearer zp_live_agent_{merchant_key}_sec" \\
+     -H "Authorization: Bearer <JWT_ISSUED_BY_LOGIN>" \\
      -H "Content-Type: application/json"
 """
     }

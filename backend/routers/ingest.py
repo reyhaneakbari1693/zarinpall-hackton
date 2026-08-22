@@ -1,46 +1,44 @@
-from fastapi import APIRouter
-from pydantic import BaseModel
-from typing import Optional
-from backend.database.connection import get_db
+import uuid
+from typing import Literal
 
-router = APIRouter(prefix="/api/ingest", tags=["ingest"])
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from pydantic import BaseModel
+
+from backend.auth.security import require_admin
+from backend.database.connection import get_db
+from backend.services.ingestion import process_csv_file, resolve_dataset
+
+router = APIRouter(prefix="/api/ingest", tags=["ingest"], dependencies=[Depends(require_admin)])
 
 
 class IngestStartRequest(BaseModel):
-    file_type: Optional[str] = "sample"
+    file_type: Literal["full", "sample"] = "full"
 
 
 @router.get("/status")
-def ingest_status(job_id: str = "default_ingest"):
+def ingest_status(job_id: str | None = None):
     db = get_db()
     try:
-        row = db.execute("SELECT * FROM import_checkpoints WHERE job_id = ? ORDER BY started_at DESC LIMIT 1", (job_id,)).fetchone()
+        row = db.execute(
+            "SELECT * FROM import_checkpoints WHERE job_id=?" if job_id else "SELECT * FROM import_checkpoints ORDER BY updated_at DESC LIMIT 1",
+            (job_id,) if job_id else (),
+        ).fetchone()
         if row:
             return dict(row)
-        
-        # Check any latest checkpoint
-        latest = db.execute("SELECT * FROM import_checkpoints ORDER BY started_at DESC LIMIT 1").fetchone()
-        if latest:
-            return dict(latest)
-
-        return {
-            "job_id": job_id,
-            "file_name": "other_challenge_data.csv",
-            "status": "COMPLETED",
-            "total_lines": 2213289,
-            "last_processed_line": 2213289,
-            "processed_count": 2213289,
-            "speed_rows_per_sec": 24500,
-        }
-    except Exception as e:
-        return {"error": str(e)}
+        return {"job_id": job_id, "status": "IDLE", "total_lines": 0, "last_processed_line": 0,
+                "processed_count": 0, "inserted_count": 0, "rejected_count": 0,
+                "speed_rows_per_sec": 0, "estimated_remaining_sec": 0,
+                "message": "هنوز هیچ فایل داده‌ای پردازش نشده است."}
     finally:
         db.close()
 
 
 @router.post("/start")
-def ingest_start(req: IngestStartRequest):
-    return {
-        "message": "پردازش بارگذاری فایل در پس‌زمینه آغاز گردید",
-        "job_id": f"ingest_{req.file_type}_{1000}",
-    }
+def ingest_start(req: IngestStartRequest, background_tasks: BackgroundTasks):
+    try:
+        path = resolve_dataset(req.file_type)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    job_id = f"{req.file_type}_{path.stat().st_size}_{uuid.uuid4().hex[:8]}"
+    background_tasks.add_task(process_csv_file, path, job_id)
+    return {"message": "پردازش جریانی فایل آغاز شد.", "job_id": job_id, "file_name": path.name}

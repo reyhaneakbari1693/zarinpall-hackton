@@ -19,6 +19,7 @@ import {
   Zap,
   LogOut,
   User,
+  ReceiptText,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import ThemeToggle from './ThemeToggle';
@@ -37,6 +38,7 @@ export default function AppSidebar({ role }: SidebarProps) {
   const merchantLinks = [
     { name: 'داشبورد', href: '/', icon: LayoutDashboard },
     { name: 'فرصت‌ها و اقدامات', href: '/opportunities', icon: Lightbulb },
+    { name: 'تراکنش‌ها و جست‌وجوی پیگیری', href: '/transactions', icon: ReceiptText },
     { 
       name: 'تحلیل زمانی و فصلی', 
       href: '/analytics/time', 
@@ -65,6 +67,7 @@ export default function AppSidebar({ role }: SidebarProps) {
 
   const adminLinks = [
     { name: 'داشبورد کلان پلتفرم', href: '/admin', icon: ShieldCheck },
+    { name: 'تمام تراکنش‌ها', href: '/admin/transactions', icon: ReceiptText },
     { name: 'مدیریت کلان‌داده (Import)', href: '/admin/import', icon: UploadCloud },
     { name: 'تنظیمات ایجنت هوشمند', href: '/admin/settings', icon: Settings },
   ];
@@ -121,7 +124,7 @@ export default function AppSidebar({ role }: SidebarProps) {
               </div>
               <div className="text-right">
                 <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate max-w-[130px]">
-                  {user?.full_name || (role === 'admin' ? 'مدیر سیستم' : 'پذیرنده M145')}
+                  {user?.full_name || (role === 'admin' ? 'مدیر سیستم' : 'پذیرنده')}
                 </p>
                 <span className="text-[10px] text-emerald-500 font-semibold flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -190,7 +193,7 @@ export default function AppSidebar({ role }: SidebarProps) {
         <ProfileModal 
           isOpen={isProfileOpen} 
           onClose={() => setIsProfileOpen(false)} 
-          merchantKey={user?.merchant_key || 'M145'} 
+          merchantKey={user?.merchant_key}
         />
       )}
     </>

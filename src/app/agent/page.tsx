@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { Plug, Key, Copy, CheckCircle2, Code2, Terminal, RefreshCw, Cpu, ExternalLink } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { apiJson } from '../../lib/api';
 
 export default function AgentIntegrationPage() {
   const [snippets, setSnippets] = useState<any>(null);
@@ -16,8 +17,8 @@ export default function AgentIntegrationPage() {
 
   useEffect(() => {
     Promise.all([
-      fetch('/api/v1/agent/code-snippets?merchant_key=M145').then((r) => r.json()),
-      fetch('/api/v1/agent/tools').then((r) => r.json()),
+      apiJson('/api/v1/agent/code-snippets'),
+      apiJson('/api/v1/agent/tools'),
     ])
       .then(([snipData, toolData]) => {
         setSnippets(snipData);
@@ -39,8 +40,7 @@ export default function AgentIntegrationPage() {
   const handleTestLiveAgentAPI = async () => {
     setTestingApi(true);
     try {
-      const res = await fetch('/api/v1/agent/intelligence?merchant_key=M145');
-      const data = await res.json();
+      const data = await apiJson('/api/v1/agent/intelligence');
       setApiLiveResponse(data);
     } catch (err) {
       console.error(err);

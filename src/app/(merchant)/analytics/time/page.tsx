@@ -6,6 +6,7 @@ import { Card } from '../../../../components/ui/Card';
 import { LoadingSpinner } from '../../../../components/ui/LoadingSpinner';
 import { DateRangePicker, DateRange } from '../../../../components/dashboard/DateRangePicker';
 import { EmptyStateAlert } from '../../../../components/common/EmptyStateAlert';
+import { apiJson } from '../../../../lib/api';
 import { CustomPieTooltip, CustomAreaTooltip } from '../../../../components/common/CustomChartTooltip';
 import {
   ResponsiveContainer,
@@ -42,8 +43,7 @@ export default function TimeAnalyticsPage() {
       url += `&start_date=${encodeURIComponent(range.startDate)}&end_date=${encodeURIComponent(range.endDate)}`;
     }
 
-    fetch(url)
-      .then((res) => res.json())
+    apiJson(url)
       .then((d) => {
         setData(d);
         setLoading(false);
@@ -72,8 +72,8 @@ export default function TimeAnalyticsPage() {
 
   const seasonPieData = seasons.map((s: any) => ({
     name: s.name_fa,
-    value: s.share_pct || 1,
-  }));
+    value: Number(s.share_pct || 0),
+  })).filter((s: any) => s.value > 0);
 
   const getSeasonIcon = (id: string) => {
     switch (id) {
@@ -419,7 +419,7 @@ export default function TimeAnalyticsPage() {
                   <div>
                     <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">تحلیل بازه انتخابی تقویم</h3>
                     <p className="text-xs text-slate-500">
-                      بازه فعال: <strong className="text-zarinpal-blue font-mono font-bold">{selectedRange.label}</strong> ({customSummary.days_count || 30} روز)
+                      بازه فعال: <strong className="text-zarinpal-blue font-mono font-bold">{selectedRange.label}</strong> ({Number(customSummary.days_count || 0).toLocaleString('fa-IR')} روز)
                     </p>
                   </div>
 

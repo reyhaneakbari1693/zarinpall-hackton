@@ -12,9 +12,8 @@ services:
     environment:
       - PORT=4000
       - PYTHONPATH=/app
-      - JWT_SECRET_KEY=zarinpal_merchant_intelligence_super_secret_jwt_key_2026
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4000/api/overview"]
+      test: ["CMD", "curl", "-f", "http://localhost:4000/health"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -34,4 +33,4 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3000
-      - NEXT_PUBLIC_API_URL=http://backend:4000
+      - BACKEND_INTERNAL_URL=http://backend:4000

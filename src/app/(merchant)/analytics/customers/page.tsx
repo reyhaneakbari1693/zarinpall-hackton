@@ -6,6 +6,7 @@ import { Card } from '../../../../components/ui/Card';
 import { LoadingSpinner } from '../../../../components/ui/LoadingSpinner';
 import { DateRangePicker, DateRange } from '../../../../components/dashboard/DateRangePicker';
 import { EmptyStateAlert } from '../../../../components/common/EmptyStateAlert';
+import { apiJson } from '../../../../lib/api';
 import { CustomPieTooltip } from '../../../../components/common/CustomChartTooltip';
 import {
   ResponsiveContainer,
@@ -27,8 +28,7 @@ export default function CustomersPage() {
       q += `&start_date=${encodeURIComponent(range.startDate)}&end_date=${encodeURIComponent(range.endDate)}`;
     }
 
-    fetch(`/api/customers/rfm?${q}`)
-      .then((res) => res.json())
+    apiJson(`/api/customers/rfm?${q}`)
       .then((data) => {
         setRfmData(data.segments || []);
         setLoading(false);
@@ -51,9 +51,14 @@ export default function CustomersPage() {
 
   const pieData = rfmData.map((s) => ({
     name: s.name_fa,
-    value: s.customer_count || 1,
+    value: s.customer_count || 0,
     color: s.color_hex,
   }));
+  const coreSegments = rfmData.filter((segment) => ['champions', 'loyal'].includes(segment.segment_id));
+  const totalRevenue = rfmData.reduce((sum, segment) => sum + Number(segment.total_revenue_irr || 0), 0);
+  const coreRevenue = coreSegments.reduce((sum, segment) => sum + Number(segment.total_revenue_irr || 0), 0);
+  const coreCustomerShare = coreSegments.reduce((sum, segment) => sum + Number(segment.percentage || 0), 0);
+  const coreRevenueShare = totalRevenue ? (coreRevenue / totalRevenue) * 100 : 0;
 
   const getSegmentIcon = (id: string) => {
     switch (id) {
@@ -155,7 +160,7 @@ export default function CustomersPage() {
                   </h3>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  مشتریان طلایی و وفادار بیش از <strong className="text-emerald-600 dark:text-emerald-400">۷۵٪ از کل درآمد فروشگاه</strong> را ایجاد کرده‌اند در حالی که تنها ۴۰٪ از جمعیت کاربران را تشکیل می‌دهند.
+                  مشتریان طلایی و وفادار <strong className="text-emerald-600 dark:text-emerald-400">{coreRevenueShare.toLocaleString('fa-IR', { maximumFractionDigits: 1 })}٪ از فروش موفق</strong> را ایجاد کرده‌اند و {coreCustomerShare.toLocaleString('fa-IR', { maximumFractionDigits: 1 })}٪ از خریداران شناسایی‌شده را تشکیل می‌دهند.
                 </p>
                 <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-300 space-y-1">
                   <strong className="block font-bold">اقدام اولویت‌دار جهت رشد فروش:</strong>

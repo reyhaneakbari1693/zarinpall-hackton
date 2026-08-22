@@ -1,7 +1,8 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { useRouter, usePathname } from 'next/navigation';
+import { useRouter } from 'next/navigation';
+import { apiFetch } from '../lib/api';
 
 interface User {
   username: string;
@@ -28,31 +29,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
-  const pathname = usePathname();
-
   useEffect(() => {
-    try {
-      const storedToken = localStorage.getItem('zp_token');
-      const storedUser = localStorage.getItem('zp_user');
-      if (storedToken && storedUser) {
-        setToken(storedToken);
-        setUser(JSON.parse(storedUser));
-      } else {
-        const defaultUser: User = {
-          username: 'M145',
-          email: 'merchant@zarinpal.com',
-          full_name: 'فروشگاه پذیرنده M145',
-          role: 'merchant',
-          merchant_key: 'M145',
-        };
-        setUser(defaultUser);
-        localStorage.setItem('zp_user', JSON.stringify(defaultUser));
+    const restoreSession = async () => {
+      try {
+        const storedToken = localStorage.getItem('zp_token');
+        if (storedToken) {
+          const response = await apiFetch('/api/auth/me', { headers: { Authorization: `Bearer ${storedToken}` } });
+          if (!response.ok) throw new Error('نشست منقضی شده است');
+          const verifiedUser = await response.json();
+          setToken(storedToken);
+          setUser(verifiedUser);
+          localStorage.setItem('zp_user', JSON.stringify(verifiedUser));
+        } else {
+          localStorage.removeItem('zp_user');
+        }
+      } catch (e) {
+        localStorage.removeItem('zp_token');
+        localStorage.removeItem('zp_user');
+        setToken(null);
+        setUser(null);
+      } finally {
+        setIsLoading(false);
       }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setIsLoading(false);
-    }
+    };
+    restoreSession();
   }, []);
 
   const login = async (username: string, password: string, expectedRole?: 'merchant' | 'admin') => {
@@ -75,10 +75,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const data = await res.json();
       const userData: User = {
         username: data.username,
-        email: data.username.includes('@') ? data.username : `${data.username}@zarinpal.com`,
+        email: data.email,
         full_name: data.full_name,
         role: data.role as 'admin' | 'merchant',
-        merchant_key: data.merchant_key || 'M145',
+        merchant_key: data.merchant_key || undefined,
       };
 
       setToken(data.access_token);

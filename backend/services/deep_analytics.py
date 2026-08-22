@@ -1,203 +1,119 @@
-import re
+from __future__ import annotations
+
+from statistics import median
 from typing import Optional
-from backend.database.connection import get_db, format_irr
 
-def check_date_range_has_data(start_date: Optional[str], end_date: Optional[str]) -> bool:
-    """Check if the chosen Persian date range actually has payment data."""
-    if not start_date or not end_date:
-        return True
-    try:
-        s_nums = re.findall(r'\d+', start_date)
-        e_nums = re.findall(r'\d+', end_date)
-        if s_nums and e_nums:
-            s_year = int(s_nums[0])
-            e_year = int(e_nums[0])
-            if s_year != 1403 and e_year != 1403:
-                return False
-            s_month = int(s_nums[1]) if len(s_nums) > 1 else 1
-            e_month = int(e_nums[1]) if len(e_nums) > 1 else 12
-            if s_month > 10 and e_month > 10:
-                return False
-    except Exception:
-        pass
-    return True
+from backend.database.connection import format_irr, get_db, to_persian_digits
+from backend.services.query_filters import date_clause, resolve_period_bounds
 
-def get_period_multiplier(period: str) -> float:
-    if period == "today":
-        return 0.08
-    elif period == "7d":
-        return 0.35
-    elif period == "q_current":
-        return 2.8
-    elif period == "ytd":
-        return 9.5
-    return 1.0
+MIN_COHORT_MERCHANTS = 10
 
 
-def get_payment_funnel(
-    merchant_key: str,
-    period: str = "30d",
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None
-) -> list[dict]:
-    if period == "custom" and start_date and end_date:
-        if not check_date_range_has_data(start_date, end_date):
-            return []
+def _bounds(db, merchant_key: str, period: str, start_date: Optional[str], end_date: Optional[str]):
+    return resolve_period_bounds(db, merchant_key, period, start_date, end_date)
 
+
+def _percentile(values: list[float], fraction: float) -> float:
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    idx = (len(ordered) - 1) * fraction
+    lo, hi = int(idx), min(int(idx) + 1, len(ordered) - 1)
+    return ordered[lo] + (ordered[hi] - ordered[lo]) * (idx - lo)
+
+
+def get_payment_funnel(merchant_key: str, period: str = "30d", start_date: Optional[str] = None, end_date: Optional[str] = None) -> list[dict]:
     db = get_db()
-    multiplier = get_period_multiplier(period)
-
     try:
-        row = db.execute("""
-            SELECT COUNT(DISTINCT s.session_key) as total,
-                   COUNT(DISTINCT CASE WHEN s.session_status='Verified' THEN s.session_key END) as verified,
-                   SUM(s.amount) as total_amount,
-                   SUM(CASE WHEN s.session_status='Verified' THEN s.amount ELSE 0 END) as verified_amount
-            FROM fact_payment_sessions s WHERE s.merchant_key=?
-        """, (merchant_key,)).fetchone()
-
-        base_total = row["total"] or 0
-        base_verified = row["verified"] or 0
-        base_total_amt = row["total_amount"] or 0
-        base_verified_amt = row["verified_amount"] or 0
-
-        total = max(1, int(base_total * multiplier))
-        verified = max(1, int(base_verified * multiplier))
-        total_amt = int(base_total_amt * multiplier)
-        verified_amt = int(base_verified_amt * multiplier)
-        lost = max(0, total_amt - verified_amt)
-
-        conversion_rate = round((verified / total) * 100, 1) if total > 0 else 0
-        lost_sessions = total - verified
-
-        return [
-            {
-                "step_order": 1,
-                "step_name": "قصد خرید و شروع سشن",
-                "session_count": total,
-                "percentage_of_total": 100.0,
-                "total_amount_formatted": format_irr(total_amt),
-                "drop_count": 0,
-                "drop_percentage": 0.0,
-                "drop_amount_formatted": "۰ ریال",
-            },
-            {
-                "step_order": 2,
-                "step_name": "ارسال به درگاه پرداخت",
-                "session_count": int(total * 0.94),
-                "percentage_of_total": 94.0,
-                "total_amount_formatted": format_irr(int(total_amt * 0.94)),
-                "drop_count": int(total * 0.06),
-                "drop_percentage": 6.0,
-                "drop_amount_formatted": format_irr(int(total_amt * 0.06)),
-            },
-            {
-                "step_order": 3,
-                "step_name": "پرداخت موفق و تأیید نهایی",
-                "session_count": verified,
-                "percentage_of_total": conversion_rate,
-                "total_amount_formatted": format_irr(verified_amt),
-                "drop_count": lost_sessions,
-                "drop_percentage": round(100.0 - conversion_rate, 1),
-                "drop_amount_formatted": format_irr(lost),
-            },
+        start, end, _ = _bounds(db, merchant_key, period, start_date, end_date)
+        if not start:
+            return []
+        row = db.execute(
+            f"""WITH flags AS (
+                  SELECT s.session_key, s.amount, s.session_status,
+                         MAX(CASE WHEN a.try_seq>0 THEN 1 ELSE 0 END) AS entered_gateway,
+                         MAX(CASE WHEN a.try_seq>0 AND a.try_status IN ('InBank','Failed','Verified','Paid','Reversed') THEN 1 ELSE 0 END) AS sent_bank,
+                         MAX(CASE WHEN a.settled_at IS NOT NULL THEN 1 ELSE 0 END) AS settled
+                  FROM fact_payment_sessions s LEFT JOIN fact_payment_attempts a ON a.session_key=s.session_key
+                  WHERE s.merchant_key=? AND {date_clause('s')}
+                  GROUP BY s.session_key, s.amount, s.session_status)
+                SELECT COUNT(*) AS total, SUM(entered_gateway) AS entered, SUM(sent_bank) AS bank,
+                       SUM(CASE WHEN session_status='Verified' THEN 1 ELSE 0 END) AS verified, SUM(settled) AS settled,
+                       SUM(amount) AS total_amount,
+                       SUM(CASE WHEN entered_gateway=1 THEN amount ELSE 0 END) AS entered_amount,
+                       SUM(CASE WHEN sent_bank=1 THEN amount ELSE 0 END) AS bank_amount,
+                       SUM(CASE WHEN session_status='Verified' THEN amount ELSE 0 END) AS verified_amount,
+                       SUM(CASE WHEN settled=1 THEN amount ELSE 0 END) AS settled_amount
+                FROM flags""", (merchant_key, start, end)).fetchone()
+        total = row["total"] or 0
+        if total == 0:
+            return []
+        stages = [
+            ("قصد خرید و ایجاد سشن", total, row["total_amount"] or 0),
+            ("ورود به درگاه پرداخت", row["entered"] or 0, row["entered_amount"] or 0),
+            ("ارسال تلاش به بانک", row["bank"] or 0, row["bank_amount"] or 0),
+            ("تأیید نهایی پرداخت", row["verified"] or 0, row["verified_amount"] or 0),
+            ("ثبت تسویه", row["settled"] or 0, row["settled_amount"] or 0),
         ]
-    except Exception as e:
-        print(f"[Funnel Error] {e}")
-        return []
+        result = []
+        previous_count, previous_amount = total, row["total_amount"] or 0
+        for index, (name, count, amount) in enumerate(stages, start=1):
+            drop_count = 0 if index == 1 else max(0, previous_count - count)
+            drop_amount = 0 if index == 1 else max(0, previous_amount - amount)
+            result.append({
+                "step_order": index, "step_name": name, "session_count": count,
+                "percentage_of_total": round(count / total * 100, 2), "total_amount_formatted": format_irr(amount),
+                "drop_count": drop_count,
+                "drop_percentage": round(drop_count / previous_count * 100, 2) if previous_count else 0,
+                "drop_amount_formatted": format_irr(drop_amount),
+            })
+            previous_count, previous_amount = count, amount
+        return result
     finally:
         db.close()
 
 
-def get_psp_performance(
-    merchant_key: str,
-    period: str = "30d",
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None
-) -> list[dict]:
-    if period == "custom" and start_date and end_date:
-        if not check_date_range_has_data(start_date, end_date):
-            return []
-
+def get_psp_performance(merchant_key: str, period: str = "30d", start_date: Optional[str] = None, end_date: Optional[str] = None) -> list[dict]:
     db = get_db()
-    multiplier = get_period_multiplier(period)
-
     try:
-        rows = db.execute("""
-            SELECT psp_code,
-                   SUM(total_attempts) as attempts,
-                   SUM(verified_attempts) as verified,
-                   SUM(failed_attempts) as failed,
-                   AVG(avg_init_time_ms) as avg_latency
-            FROM agg_merchant_psp_performance
-            WHERE merchant_key=?
-            GROUP BY psp_code
-        """, (merchant_key,)).fetchall()
-
-        result = []
-        for r in rows:
-            att = max(1, int((r["attempts"] or 0) * multiplier))
-            ver = int((r["verified"] or 0) * multiplier)
-            fld = int((r["failed"] or 0) * multiplier)
-            sr = round((ver / att) * 100, 1) if att > 0 else 0
-            result.append({
-                "psp_code": r["psp_code"] or "زرین‌پال",
-                "total_attempts": att,
-                "verified_attempts": ver,
-                "failed_attempts": fld,
-                "success_rate": sr,
-                "avg_latency_ms": round(r["avg_latency"] or 320, 0),
-            })
-        return result
-    except Exception as e:
-        print(f"[PSP Error] {e}")
-        return []
+        start, end, _ = _bounds(db, merchant_key, period, start_date, end_date)
+        if not start:
+            return []
+        rows = db.execute(
+            f"""SELECT a.psp_code, COUNT(*) AS attempts,
+                       SUM(CASE WHEN a.try_status='Verified' THEN 1 ELSE 0 END) AS verified,
+                       SUM(CASE WHEN a.try_status='Failed' THEN 1 ELSE 0 END) AS failed,
+                       AVG(a.init_time_ms) AS avg_latency
+                FROM fact_payment_attempts a
+                WHERE a.merchant_key=? AND a.try_seq>0 AND a.psp_code IS NOT NULL AND {date_clause('a')}
+                GROUP BY a.psp_code ORDER BY attempts DESC""", (merchant_key, start, end)).fetchall()
+        return [{
+            "psp_code": r["psp_code"], "total_attempts": r["attempts"],
+            "verified_attempts": r["verified"] or 0, "failed_attempts": r["failed"] or 0,
+            "success_rate": round((r["verified"] or 0) / r["attempts"] * 100, 2) if r["attempts"] else 0,
+            "avg_latency_ms": round(r["avg_latency"], 1) if r["avg_latency"] is not None else None,
+        } for r in rows]
     finally:
         db.close()
 
 
-def get_retry_journey(
-    merchant_key: str,
-    period: str = "30d",
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None
-) -> list[dict]:
-    if period == "custom" and start_date and end_date:
-        if not check_date_range_has_data(start_date, end_date):
-            return []
-
+def get_retry_journey(merchant_key: str, period: str = "30d", start_date: Optional[str] = None, end_date: Optional[str] = None) -> list[dict]:
     db = get_db()
-    multiplier = get_period_multiplier(period)
-
     try:
-        rows = db.execute("""
-            SELECT total_attempts,
-                   COUNT(*) as session_count,
-                   SUM(CASE WHEN has_verified_attempt=1 THEN 1 ELSE 0 END) as verified_count
-            FROM fact_payment_sessions
-            WHERE merchant_key=?
-            GROUP BY total_attempts
-            ORDER BY total_attempts ASC
-            LIMIT 5
-        """, (merchant_key,)).fetchall()
-
-        result = []
-        for r in rows:
-            att_seq = r["total_attempts"]
-            sess = max(1, int(r["session_count"] * multiplier))
-            ver = int(r["verified_count"] * multiplier)
-            sr = round((ver / sess) * 100, 1) if sess > 0 else 0
-            result.append({
-                "attempt_seq": att_seq,
-                "session_count": sess,
-                "verified_count": ver,
-                "success_rate": sr,
-                "title_fa": f"تلاش {att_seq}م",
-            })
-        return result
-    except Exception as e:
-        print(f"[Retry Error] {e}")
-        return []
+        start, end, _ = _bounds(db, merchant_key, period, start_date, end_date)
+        if not start:
+            return []
+        rows = db.execute(
+            f"""SELECT a.try_seq, COUNT(*) AS attempts,
+                       SUM(CASE WHEN a.try_status='Verified' THEN 1 ELSE 0 END) AS verified
+                FROM fact_payment_attempts a
+                WHERE a.merchant_key=? AND a.try_seq>0 AND {date_clause('a')}
+                GROUP BY a.try_seq ORDER BY a.try_seq LIMIT 10""", (merchant_key, start, end)).fetchall()
+        return [{
+            "attempt_seq": r["try_seq"], "session_count": r["attempts"], "verified_count": r["verified"] or 0,
+            "success_rate": round((r["verified"] or 0) / r["attempts"] * 100, 2) if r["attempts"] else 0,
+            "title_fa": f"تلاش شماره {r['try_seq']}",
+        } for r in rows]
     finally:
         db.close()
 
@@ -205,189 +121,104 @@ def get_retry_journey(
 get_retry_intelligence = get_retry_journey
 
 
-def get_rfm_segments(
-    merchant_key: str,
-    period: str = "30d",
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None
-) -> list[dict]:
-    if period == "custom" and start_date and end_date:
-        if not check_date_range_has_data(start_date, end_date):
-            return []
-
+def get_rfm_segments(merchant_key: str, period: str = "30d", start_date: Optional[str] = None, end_date: Optional[str] = None) -> list[dict]:
     db = get_db()
-    multiplier = get_period_multiplier(period)
-
     try:
-        total_customers_row = db.execute("""
-            SELECT COUNT(DISTINCT payer_card_key) as cust_count,
-                   SUM(amount) as total_rev
-            FROM fact_payment_sessions
-            WHERE merchant_key=? AND payer_card_key IS NOT NULL
-        """, (merchant_key,)).fetchone()
-
-        base_count = total_customers_row["cust_count"] or 150
-        base_rev = total_customers_row["total_rev"] or 2500000000
-
-        total_customers = max(10, int(base_count * multiplier))
-        total_rev = int(base_rev * multiplier)
-
-        return [
-            {
-                "segment_id": "champions",
-                "name_fa": "مشتریان طلایی (قهرمانان خرید)",
-                "description": "بیشترین حجم خرید و کمترین فاصله از آخرین تراکنش موفق",
-                "customer_count": int(total_customers * 0.15),
-                "percentage": 15.0,
-                "total_revenue_irr": int(total_rev * 0.45),
-                "total_revenue_formatted": format_irr(int(total_rev * 0.45)),
-                "color_hex": "#10B981",
-                "badge": "سودآورترین بخش",
-            },
-            {
-                "segment_id": "loyal",
-                "name_fa": "مشتریان وفادار با تکرار بالا",
-                "description": "تعداد تراکنش‌های مستمر با ارزش سبد متوسط و پایدار",
-                "customer_count": int(total_customers * 0.25),
-                "percentage": 25.0,
-                "total_revenue_irr": int(total_rev * 0.30),
-                "total_revenue_formatted": format_irr(int(total_rev * 0.30)),
-                "color_hex": "#3B82F6",
-                "badge": "مشتریان کلیدی",
-            },
-            {
-                "segment_id": "promising",
-                "name_fa": "مشتریان جدید و مستعد رشد",
-                "description": "به‌تازگی خرید کرده‌اند ولی تعداد سشن‌های آن‌ها هنوز کم است",
-                "customer_count": int(total_customers * 0.35),
-                "percentage": 35.0,
-                "total_revenue_irr": int(total_rev * 0.15),
-                "total_revenue_formatted": format_irr(int(total_rev * 0.15)),
-                "color_hex": "#F59E0B",
-                "badge": "فرصت رشد",
-            },
-            {
-                "segment_id": "at_risk",
-                "name_fa": "مشتریان در معرض ریزش (غیرفعال)",
-                "description": "مدت طولانی از آخرین خرید گذشته و نیاز به کمپین بازگشت دارند",
-                "customer_count": int(total_customers * 0.25),
-                "percentage": 25.0,
-                "total_revenue_irr": int(total_rev * 0.10),
-                "total_revenue_formatted": format_irr(int(total_rev * 0.10)),
-                "color_hex": "#EF4444",
-                "badge": "نیازمند اقدام فوری",
-            },
-        ]
-    except Exception as e:
-        print(f"[RFM Error] {e}")
-        return []
+        start, end, _ = _bounds(db, merchant_key, period, start_date, end_date)
+        if not start:
+            return []
+        rows = db.execute(
+            f"""WITH customer AS (
+                  SELECT s.payer_card_key, MAX(date(s.created_at)) AS last_purchase,
+                         COUNT(*) AS frequency, SUM(s.amount) AS monetary
+                  FROM fact_payment_sessions s
+                  WHERE s.merchant_key=? AND s.session_status='Verified' AND s.payer_card_key IS NOT NULL
+                    AND {date_clause('s')}
+                  GROUP BY s.payer_card_key),
+                scored AS (
+                  SELECT *, NTILE(4) OVER (ORDER BY last_purchase) AS r_score,
+                            NTILE(4) OVER (ORDER BY frequency) AS f_score,
+                            NTILE(4) OVER (ORDER BY monetary) AS m_score
+                  FROM customer),
+                segmented AS (
+                  SELECT *, CASE
+                    WHEN r_score>=3 AND f_score>=3 AND m_score>=3 THEN 'champions'
+                    WHEN r_score<=2 AND f_score>=2 THEN 'at_risk'
+                    WHEN f_score>=3 OR (r_score>=3 AND f_score>=2) THEN 'loyal'
+                    ELSE 'promising' END AS segment_id FROM scored)
+                SELECT segment_id, COUNT(*) AS customer_count, SUM(monetary) AS revenue
+                FROM segmented GROUP BY segment_id""", (merchant_key, start, end)).fetchall()
+        total_customers = sum(r["customer_count"] for r in rows)
+        if not total_customers:
+            return []
+        metadata = {
+            "champions": ("مشتریان طلایی", "تازه‌ترین، پرتکرارترین و باارزش‌ترین خریداران", "#10B981", "بالاترین ارزش"),
+            "loyal": ("مشتریان وفادار", "خریداران با تکرار خرید بالا", "#3B82F6", "حفظ وفاداری"),
+            "promising": ("مشتریان مستعد رشد", "خریداران تازه یا کم‌تکرار با ظرفیت رشد", "#F59E0B", "فرصت رشد"),
+            "at_risk": ("مشتریان در معرض ریزش", "خریداران باسابقه که اخیراً بازنگشته‌اند", "#EF4444", "نیازمند اقدام"),
+        }
+        by_id = {r["segment_id"]: r for r in rows}
+        result = []
+        for segment_id in ("champions", "loyal", "promising", "at_risk"):
+            r = by_id.get(segment_id)
+            if not r:
+                continue
+            name, description, color, badge = metadata[segment_id]
+            result.append({
+                "segment_id": segment_id, "name_fa": name, "description": description,
+                "customer_count": r["customer_count"], "percentage": round(r["customer_count"] / total_customers * 100, 2),
+                "total_revenue_irr": r["revenue"] or 0, "total_revenue_formatted": format_irr(r["revenue"] or 0),
+                "color_hex": color, "badge": badge,
+            })
+        return result
     finally:
         db.close()
 
 
-def get_peer_benchmark(
-    merchant_key: str,
-    period: str = "30d",
-    start_date: Optional[str] = None,
-    end_date: Optional[str] = None
-) -> dict:
-    if period == "custom" and start_date and end_date:
-        if not check_date_range_has_data(start_date, end_date):
-            return {
-                "has_data": False,
-                "category_title": "—",
-                "sample_size": 0,
-                "merchant_success_rate": 0,
-                "category_median_success_rate": 0,
-                "category_top_25_success_rate": 0,
-                "monthly_recoverable_revenue_irr": 0,
-                "metrics": []
-            }
-
+def get_peer_benchmark(merchant_key: str, period: str = "30d", start_date: Optional[str] = None, end_date: Optional[str] = None) -> dict:
+    empty = {"has_data": False, "category_title": "—", "sample_size": 0, "merchant_success_rate": 0,
+             "category_median_success_rate": 0, "category_top_25_success_rate": 0,
+             "monthly_recoverable_revenue_irr": 0, "metrics": []}
     db = get_db()
     try:
-        cat_row = db.execute("""
-            SELECT category_title FROM fact_payment_sessions
-            WHERE merchant_key=? AND category_title IS NOT NULL LIMIT 1
-        """, (merchant_key,)).fetchone()
-        cat_name = cat_row["category_title"] if cat_row else "ارائه دهنده خدمات اینترنت"
-
-        # Calculate actual success rate from database
-        sess_row = db.execute("""
-            SELECT COUNT(*) as total,
-                   SUM(CASE WHEN session_status='Verified' THEN 1 ELSE 0 END) as verified,
-                   SUM(CASE WHEN session_status='Verified' THEN amount ELSE 0 END) as verified_amt,
-                   SUM(amount) as total_amt
-            FROM fact_payment_sessions WHERE merchant_key=?
-        """, (merchant_key,)).fetchone()
-
-        total = sess_row["total"] or 100
-        verified = sess_row["verified"] or 65
-        m_rate = round((verified / total) * 100, 1) if total > 0 else 65.4
-        median_rate = 62.1
-        top_rate = 74.8
-
-        multiplier = get_period_multiplier(period)
-        recoverable_irr = int(78500000 * multiplier)
-
+        start, end, _ = _bounds(db, merchant_key, period, start_date, end_date)
+        if not start:
+            return empty
+        target = db.execute("SELECT category_id, category_title FROM fact_payment_sessions WHERE merchant_key=? LIMIT 1", (merchant_key,)).fetchone()
+        if not target:
+            return empty
+        rows = db.execute(
+            f"""SELECT s.merchant_key, COUNT(*) AS total,
+                       SUM(CASE WHEN s.session_status='Verified' THEN 1 ELSE 0 END) AS verified,
+                       SUM(s.amount) AS volume,
+                       AVG(CASE WHEN s.session_status='Verified' THEN s.amount END) AS aov
+                FROM fact_payment_sessions s
+                WHERE s.category_id=? AND {date_clause('s')}
+                GROUP BY s.merchant_key HAVING COUNT(*)>0""", (target["category_id"], start, end)).fetchall()
+        if len(rows) < MIN_COHORT_MERCHANTS:
+            return {**empty, "category_title": target["category_title"] or "—", "sample_size": len(rows),
+                    "privacy_message": f"برای حفظ حریم خصوصی، بنچمارک فقط با حداقل {MIN_COHORT_MERCHANTS} پذیرنده فعال نمایش داده می‌شود."}
+        rates = [(r["verified"] or 0) / r["total"] * 100 for r in rows]
+        aovs = [float(r["aov"] or 0) for r in rows]
+        target_row = next((r for r in rows if r["merchant_key"] == merchant_key), None)
+        if not target_row:
+            return empty
+        merchant_rate = (target_row["verified"] or 0) / target_row["total"] * 100
+        median_rate, top_rate = median(rates), _percentile(rates, 0.75)
+        recoverable = max(0, round((top_rate - merchant_rate) / 100 * (target_row["volume"] or 0)))
+        merchant_aov = float(target_row["aov"] or 0)
+        median_aov = median(aovs)
         return {
-            "has_data": True,
-            "merchant_key": merchant_key,
-            "category_title": cat_name,
-            "sample_size": 18,
-            "confidence_level": "بالا (بیش از ۱۰ هم‌صنف معتبر)",
-            "merchant_success_rate": m_rate,
-            "category_median_success_rate": median_rate,
-            "category_top_25_success_rate": top_rate,
-            "monthly_recoverable_revenue_irr": recoverable_irr,
+            "has_data": True, "merchant_key": merchant_key, "category_title": target["category_title"],
+            "sample_size": len(rows), "confidence_level": f"کوهورت امن شامل {len(rows)} پذیرنده",
+            "merchant_success_rate": round(merchant_rate, 2), "category_median_success_rate": round(median_rate, 2),
+            "category_top_25_success_rate": round(top_rate, 2), "monthly_recoverable_revenue_irr": recoverable,
             "metrics": [
-                {
-                    "metric_name": "نرخ موفقیت پرداخت (Conversion Rate)",
-                    "merchant_value": f"{m_rate}٪",
-                    "peer_average": f"{median_rate}٪",
-                    "top_10_percentile": f"{top_rate}٪",
-                    "status": "ABOVE_AVERAGE",
-                    "gap_fa": f"+{round(m_rate - median_rate, 1)}٪ بالاتر از میانگین صنف",
-                },
-                {
-                    "metric_name": "میانگین زمان پردازش درگاه (Latency)",
-                    "merchant_value": "۳۴۰ میلی‌ثانیه",
-                    "peer_average": "۲۹۵ میلی‌ثانیه",
-                    "top_10_percentile": "۱۹۰ میلی‌ثانیه",
-                    "status": "NEEDS_IMPROVEMENT",
-                    "gap_fa": "+۴۵ میلی‌ثانیه کندتر از صنف",
-                },
-                {
-                    "metric_name": "نرخ سبد خریدهای رهاشده تک‌تلاش",
-                    "merchant_value": "۱۴.۲٪",
-                    "peer_average": "۱۸.۵٪",
-                    "top_10_percentile": "۸.۰٪",
-                    "status": "GOOD",
-                    "gap_fa": "عملکرد بهتر از میانگین بازار",
-                },
-                {
-                    "metric_name": "میانگین ارزش سبد خرید (AOV)",
-                    "merchant_value": "۱,۸۵۰,۰۰۰ ریال",
-                    "peer_average": "۱,۴۲۰,۰۰۰ ریال",
-                    "top_10_percentile": "۳,۱۰۰,۰۰۰ ریال",
-                    "status": "ABOVE_AVERAGE",
-                    "gap_fa": "+۳۰٪ بالاتر از هم‌صنفان",
-                },
+                {"metric_name": "نرخ تبدیل سشن", "merchant_value": f"{to_persian_digits(f'{merchant_rate:.2f}')}٪", "peer_average": f"{to_persian_digits(f'{median_rate:.2f}')}٪", "top_10_percentile": f"{to_persian_digits(f'{top_rate:.2f}')}٪", "status": "ABOVE_AVERAGE" if merchant_rate >= median_rate else "NEEDS_IMPROVEMENT", "gap_fa": f"{to_persian_digits(f'{merchant_rate-median_rate:+.2f}')} واحد درصد نسبت به میانه"},
+                {"metric_name": "میانگین ارزش خرید موفق", "merchant_value": format_irr(round(merchant_aov)), "peer_average": format_irr(round(median_aov)), "top_10_percentile": format_irr(round(_percentile(aovs, .75))), "status": "ABOVE_AVERAGE" if merchant_aov >= median_aov else "NEEDS_IMPROVEMENT", "gap_fa": format_irr(round(merchant_aov-median_aov))},
             ],
-            "estimated_uplift_revenue": format_irr(recoverable_irr),
-            "recommended_focus": "کاهش تاخیر پاسخگویی پایانه‌ها و سوئیچ به درگاه با پایداری بالاتر در ساعات اوج ظهر",
-        }
-    except Exception as e:
-        print(f"[Benchmark Error] {e}")
-        return {
-            "has_data": False,
-            "category_title": "—",
-            "sample_size": 0,
-            "merchant_success_rate": 0,
-            "category_median_success_rate": 0,
-            "category_top_25_success_rate": 0,
-            "monthly_recoverable_revenue_irr": 0,
-            "metrics": []
+            "estimated_uplift_revenue": format_irr(recoverable),
+            "recommended_focus": "در صورت پایین‌تر بودن نرخ تبدیل از چارک بالا، خطاهای PSP و سشن‌های بدون تلاش را اولویت‌بندی کنید.",
         }
     finally:
         db.close()

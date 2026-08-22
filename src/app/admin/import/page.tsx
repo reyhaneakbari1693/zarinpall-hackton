@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { UploadCloud, FileSpreadsheet, Activity, Database, CheckCircle2, ShieldAlert, Loader2, AlertCircle, Play, Key, Plus, Copy, Check } from 'lucide-react';
 import { Card } from '../../../components/ui/Card';
+import { apiFetch } from '../../../lib/api';
 
 export default function AdminImportPage() {
   const [file, setFile] = useState<File | null>(null);
@@ -15,26 +16,11 @@ export default function AdminImportPage() {
   const [keys, setKeys] = useState<any[]>([]);
   const [newKeyName, setNewKeyName] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [activeIngestionKey, setActiveIngestionKey] = useState('zp_stream_live_99a8182b8120');
+  const [activeIngestionKey, setActiveIngestionKey] = useState('');
+  const [lastCreatedKey, setLastCreatedKey] = useState('');
 
   // Streaming JSON State matching real database schema
-  const [streamJson, setStreamJson] = useState(`[
-  {
-    "session_key": "sess_88192a01",
-    "try_seq": 1,
-    "terminal_key": "T318",
-    "merchant_key": "M145",
-    "category_id": "48160002",
-    "category_title": "ارائه دهنده خدمات اینترنت",
-    "amount": 2500000,
-    "adjusted_fee": 5000,
-    "session_status": "Verified",
-    "try_status": "Verified",
-    "psp_code": "PSP-01",
-    "issuer_bank_code": "بانک ملت",
-    "created_at": "2026-08-20 12:30:00"
-  }
-]`);
+  const [streamJson, setStreamJson] = useState('[]');
   const [streamResult, setStreamResult] = useState<any>(null);
   const [streamLoading, setStreamLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -42,13 +28,10 @@ export default function AdminImportPage() {
   // Fetch Ingestion Keys
   const fetchKeys = async () => {
     try {
-      const res = await fetch('/api/admin/import/keys');
+      const res = await apiFetch('/api/admin/import/keys');
       if (res.ok) {
         const data = await res.json();
         setKeys(data);
-        if (data.length > 0 && !activeIngestionKey) {
-          setActiveIngestionKey(data[0].key);
-        }
       }
     } catch (e) {
       console.error(e);
@@ -58,13 +41,13 @@ export default function AdminImportPage() {
   // Poll Ingestion Status
   const fetchStatus = async () => {
     try {
-      const res = await fetch('/api/admin/import/status');
+      const res = await apiFetch('/api/admin/import/status');
       if (res.ok) {
         const data = await res.json();
         setStatusData(data);
-        if (data.status === 'processing') {
+        if (data.status === 'RUNNING') {
           setIsUploading(true);
-        } else if (data.status === 'completed' || data.status === 'failed') {
+        } else if (data.status === 'COMPLETED' || data.status === 'FAILED') {
           setIsUploading(false);
         }
       }
@@ -84,12 +67,15 @@ export default function AdminImportPage() {
     e.preventDefault();
     if (!newKeyName.trim()) return;
     try {
-      const res = await fetch('/api/admin/import/keys', {
+      const res = await apiFetch('/api/admin/import/keys', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: newKeyName.trim() }),
       });
       if (res.ok) {
+        const created = await res.json();
+        setLastCreatedKey(created.key);
+        setActiveIngestionKey(created.key);
         setNewKeyName('');
         fetchKeys();
       }
@@ -124,6 +110,8 @@ export default function AdminImportPage() {
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/admin/import/upload', true);
+    const token = window.localStorage.getItem('zp_token');
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) {
@@ -157,11 +145,15 @@ export default function AdminImportPage() {
 
   // Streaming Submission
   const handleStreamSubmit = async () => {
+    if (!activeIngestionKey) {
+      setStreamResult({ error: 'ابتدا یک کلید بسازید و مقدار یک‌بارنمای آن را وارد کنید.' });
+      return;
+    }
     setStreamLoading(true);
     setStreamResult(null);
     try {
       const records = JSON.parse(streamJson);
-      const res = await fetch('/api/admin/import/stream', {
+      const res = await apiFetch('/api/admin/import/stream', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -261,30 +253,32 @@ export default function AdminImportPage() {
             )}
 
             {/* Backend Ingestion & Checkpoint Progress */}
-            {statusData && (
+            {statusData && (() => {
+              const progress = statusData.total_lines ? Math.min(100, Math.round((statusData.processed_count || 0) / statusData.total_lines * 100)) : 0;
+              return (
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
                 <div className="flex justify-between font-bold text-slate-700 dark:text-slate-300">
-                  <span>وضعیت موتور پردازش: {statusData.status === 'processing' ? 'در حال تزریق دسته‌ها به دیتابیس' : statusData.status === 'completed' ? 'تکمیل شد' : 'آماده'}</span>
-                  <span className="font-mono text-emerald-500">{statusData.progress_pct}%</span>
+                  <span>وضعیت موتور پردازش: {statusData.status === 'RUNNING' ? 'در حال ورود داده' : statusData.status === 'COMPLETED' ? 'تکمیل شد' : statusData.status === 'FAILED' ? 'ناموفق' : 'آماده'}</span>
+                  <span className="font-mono text-emerald-500">{progress.toLocaleString('fa-IR')}٪</span>
                 </div>
 
                 <div className="h-2.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                   <div 
                     className="h-full bg-gradient-to-r from-zarinpal-blue to-emerald-500 transition-all duration-300 rounded-full"
-                    style={{ width: `${statusData.progress_pct}%` }}
+                    style={{ width: `${progress}%` }}
                   />
                 </div>
 
                 <div className="flex justify-between text-[11px] text-slate-400 font-mono pt-1">
-                  <span>سطرهای تزریق‌شده: {statusData.processed_rows ? Number(statusData.processed_rows).toLocaleString('fa-IR') : '۰'} / {statusData.total_rows ? Number(statusData.total_rows).toLocaleString('fa-IR') : '۰'}</span>
-                  <span>زمان پردازش: {statusData.elapsed_seconds || 0} ثانیه</span>
+                  <span>سطرهای پردازش‌شده: {Number(statusData.processed_count || 0).toLocaleString('fa-IR')} / {Number(statusData.total_lines || 0).toLocaleString('fa-IR')}</span>
+                  <span>سرعت: {Number(statusData.speed_rows_per_sec || 0).toLocaleString('fa-IR')} سطر/ثانیه</span>
                 </div>
 
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 font-medium pt-1">
-                  {statusData.message}
+                  {statusData.error_message || statusData.message || `ردشده: ${Number(statusData.rejected_count || 0).toLocaleString('fa-IR')} سطر`}
                 </p>
-              </div>
-            )}
+              </div>);
+            })()}
 
             <button
               onClick={handleUploadSubmit}
@@ -323,18 +317,16 @@ export default function AdminImportPage() {
               ارسال مستقیم رکوردهای JSON از درگاه‌های پرداخت با ارسال هدر <code className="font-mono text-emerald-500">X-Ingestion-Key</code> به اندپوینت <code className="font-mono text-zarinpal-blue">POST /api/admin/import/stream</code>:
             </p>
 
-            {/* Active Ingestion Key Selector */}
+            {/* Active Ingestion Key Input */}
             <div className="space-y-1.5">
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">کلید دسترسی فعال جهت تست:</label>
-              <select
+              <input
+                type="password"
                 value={activeIngestionKey}
                 onChange={(e) => setActiveIngestionKey(e.target.value)}
+                placeholder="کلید یک‌بارنمای ساخته‌شده را وارد کنید"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono outline-none"
-              >
-                {keys.map((k) => (
-                  <option key={k.key} value={k.key}>{k.name} ({k.key})</option>
-                ))}
-              </select>
+              />
             </div>
 
             <div className="space-y-1.5">
@@ -396,20 +388,22 @@ export default function AdminImportPage() {
               </button>
             </form>
 
+            {lastCreatedKey && <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"><strong className="block mb-1">کلید فقط همین یک‌بار نمایش داده می‌شود:</strong><code dir="ltr" className="break-all">{lastCreatedKey}</code><button onClick={() => handleCopyKey(lastCreatedKey)} className="mr-2 rounded-lg border px-2 py-1">کپی</button></div>}
+
             {/* Keys List */}
             <div className="space-y-2 text-xs">
               {keys.map((k) => (
-                <div key={k.key} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+                <div key={k.key_id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
                   <div>
                     <span className="font-bold text-slate-800 dark:text-slate-200 block">{k.name}</span>
-                    <span className="font-mono text-slate-400 text-[11px]">{k.key}</span>
+                    <span className="font-mono text-slate-400 text-[11px]">{k.prefix}••••••••</span>
                   </div>
                   <button
-                    onClick={() => handleCopyKey(k.key)}
+                    disabled
                     className="p-1.5 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 transition"
                     title="کپی کلید"
                   >
-                    {copiedKey === k.key ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
+                    <ShieldAlert className="w-4 h-4" />
                   </button>
                 </div>
               ))}

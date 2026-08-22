@@ -23,10 +23,11 @@ description: قواعد محاسباتی، فرمول‌های آماری، خو
 - **ارزش مالی (Monetary):** مجموع مبالغ ریالی خریدهای موفق خریدار.
 - گروه‌بندی خریداران در سگمنت‌های: قهرمانان (Champions)، وفاداران، خریداران جدید با پتانسیل، نیازمند توجه و در معرض ریزش.
 
-### ۳. بنچمارک با هم‌صنفان و محاسبه فرصت قابل بازیابی
-- میانگین نرخ موفقیت گروه هم‌صنف (`category_id`) به عنوان شاخص مرجع تعیین می‌شود.
+### ۳. بنچمارک با هم‌صنفان و محاسبه فرصت سناریویی
+- میانه و چارک سوم نرخ موفقیت گروه هم‌صنف (`category_id`) با حداقل ۱۰ پذیرنده به عنوان مرجع تعیین می‌شود.
 - **ظرفیت ریالی قابل بهبود (Recoverable Opportunity):**
-  $$\Delta \text{Revenue} = (\text{Peer Success Rate} - \text{Merchant Success Rate}) \times \text{Merchant Total Volume}$$
+  $$\Delta \text{Revenue} = (\text{Peer Q3 Success Rate} - \text{Merchant Success Rate}) \times \text{Merchant Session Volume}$$
+- این عدد سناریوی رسیدن به چارک سوم است، نه تضمین درآمد. مبلغ هر `session_key` دقیقاً یک بار شمرده می‌شود.
 
 ---
 

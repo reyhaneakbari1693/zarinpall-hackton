@@ -1,7 +1,7 @@
 // SHARED TYPES AND UTILITIES FOR ZARINPAL MERCHANT INTELLIGENCE PLATFORM
 
-export type SessionStatus = 'Verified' | 'Failed';
-export type TryStatus = 'Verified' | 'InBank' | 'Failed' | 'NoAttempt';
+export type SessionStatus = 'Verified' | 'Failed' | 'Paid' | 'Reversed';
+export type TryStatus = 'Verified' | 'InBank' | 'Failed' | 'NoAttempt' | 'Paid' | 'Reversed';
 export type OpportunitySeverity = 'CRITICAL' | 'WARNING' | 'INFO' | 'SUCCESS';
 export type OpportunityType =
   | 'PSP_FAILOVER_RISK'

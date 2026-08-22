@@ -23,8 +23,8 @@
 ```
 
 ## ۲. مشخصات لایه‌ها
-- **لایه ورکر (`apps/worker`):** استخراج، پاکسازی و بارگذاری پارت‌های دیتای حجیم با قابلیت Resumability.
-- **لایه پایگاه داده (`packages/database`):** مدل‌سازی تراکنش‌ها و ایجاد ایندکس‌های ترکیبی بهینه.
-- **موتور تحلیلی (`packages/analytics`):** توابع مستقل آماری، محاسبه RFM، سلامت درگاه‌ها و مقایسه بنچمارک.
-- **لایه API (`apps/api`):** ارائه اندپوینت‌های امن با اعتبارسنجی داده و پاسخ‌های یکپارچه.
-- **لایه وب (`apps/web`):** فرانت‌اند Next.js با پشتیبانی کامل از RTL و کامپوننت‌های shadcn/ui.
+- **لایه ورود داده (`backend/services/ingestion.py` و `apps/worker`):** استخراج، اعتبارسنجی و بارگذاری chunkهای ۱۰٬۰۰۰ ردیفی با Checkpoint و idempotency.
+- **لایه پایگاه داده (`backend/database` و `packages/database`):** مدل سشن/تلاش، WAL، rollupها و ایندکس‌های ترکیبی.
+- **موتور تحلیلی (`backend/services` و `packages/analytics`):** SQL/Python مرجع محاسبه RFM، سلامت درگاه، زمان و بنچمارک.
+- **لایه API (`backend/main.py` و `backend/routers`):** FastAPI، JWT/RBAC، tenant isolation و پاسخ‌های فارسی.
+- **لایه وب (`src/app` و `src/components`):** Next.js App Router، RTL، Tailwind، الگوهای shadcn/ui و Material Design.

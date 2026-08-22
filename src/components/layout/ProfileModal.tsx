@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { X, Building2, CreditCard, ShieldCheck, CheckCircle2, Save, Loader2, Phone, Mail, Bell } from 'lucide-react';
 import { Card } from '../ui/Card';
+import { apiFetch } from '../../lib/api';
 
 interface ProfileModalProps {
   isOpen: boolean;
@@ -10,7 +11,7 @@ interface ProfileModalProps {
   merchantKey?: string;
 }
 
-export function ProfileModal({ isOpen, onClose, merchantKey = 'M145' }: ProfileModalProps) {
+export function ProfileModal({ isOpen, onClose, merchantKey }: ProfileModalProps) {
   const [profile, setProfile] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -30,15 +31,15 @@ export function ProfileModal({ isOpen, onClose, merchantKey = 'M145' }: ProfileM
     if (isOpen) {
       setLoading(true);
       setSavedSuccess(false);
-      fetch(`/api/profile?merchant_key=${merchantKey}`)
+      apiFetch('/api/profile')
         .then((res) => res.json())
         .then((data) => {
           setProfile(data);
-          setMerchantName(data.merchant_name || `فروشگاه پذیرنده ${merchantKey}`);
-          setContactEmail(data.contact_email || `info@${merchantKey.toLowerCase()}-shop.ir`);
-          setContactPhone(data.contact_phone || '09123456789');
-          setSettlementIban(data.settlement_iban || 'IR820540102880001892019283');
-          setSettlementBank(data.settlement_bank || 'بانک پاسارگاد');
+          setMerchantName(data.merchant_name || '');
+          setContactEmail(data.contact_email || '');
+          setContactPhone(data.contact_phone || '');
+          setSettlementIban(data.settlement_iban || '');
+          setSettlementBank(data.settlement_bank || '');
           setAutoSettlement(data.auto_settlement !== false);
           setNotificationsSms(data.notifications_sms !== false);
           setNotificationsEmail(data.notifications_email !== false);
@@ -54,11 +55,10 @@ export function ProfileModal({ isOpen, onClose, merchantKey = 'M145' }: ProfileM
     setSavedSuccess(false);
 
     try {
-      const res = await fetch('/api/profile', {
+      const res = await apiFetch('/api/profile', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          merchant_key: merchantKey,
           merchant_name: merchantName,
           contact_email: contactEmail,
           contact_phone: contactPhone,

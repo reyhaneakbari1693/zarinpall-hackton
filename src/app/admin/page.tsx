@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { Shield, Users, DollarSign, CheckCircle2, RefreshCw, Activity, ArrowUpRight, Server, Database, Search, Filter, ChevronLeft, ChevronRight, AlertTriangle } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { apiJson } from '../../lib/api';
 
 export default function AdminPanelPage() {
   const [adminData, setAdminData] = useState<any>(null);
@@ -20,8 +21,7 @@ export default function AdminPanelPage() {
     if (s.trim()) url += `&search=${encodeURIComponent(s.trim())}`;
     if (st !== 'ALL') url += `&status=${st}`;
 
-    fetch(url)
-      .then((res) => res.json())
+    apiJson(url)
       .then((data) => {
         setAdminData(data);
         setLoading(false);

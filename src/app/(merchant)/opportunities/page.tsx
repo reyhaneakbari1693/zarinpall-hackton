@@ -6,6 +6,7 @@ import { OpportunityCard } from '../../../components/cards/OpportunityCard';
 import { LoadingSpinner } from '../../../components/ui/LoadingSpinner';
 import { DateRangePicker, DateRange } from '../../../components/dashboard/DateRangePicker';
 import { EmptyStateAlert } from '../../../components/common/EmptyStateAlert';
+import { apiJson } from '../../../lib/api';
 
 export default function OpportunitiesPage() {
   const [opportunities, setOpportunities] = useState<any[]>([]);
@@ -20,8 +21,7 @@ export default function OpportunitiesPage() {
       url += `&start_date=${encodeURIComponent(range.startDate)}&end_date=${encodeURIComponent(range.endDate)}`;
     }
 
-    fetch(url)
-      .then((res) => res.json())
+    apiJson(url)
       .then((data) => {
         setOpportunities(data.opportunities || []);
         setLoading(false);

@@ -72,17 +72,21 @@ export async function processCSVFile(filePath: string, jobId: string = 'default_
       rowObj[col] = values[idx] !== undefined ? values[idx] : '';
     });
 
+    if (!rowObj.session_key || !rowObj.merchant_key || !rowObj.amount || !rowObj.session_status || !rowObj.try_status || !rowObj.created_at) {
+      continue;
+    }
+
     const record: RawTransactionRecord = {
       session_key: parseInt(rowObj.session_key, 10) || 0,
       try_seq: parseInt(rowObj.try_seq, 10) || 0,
       terminal_key: rowObj.terminal_key || '',
-      merchant_key: rowObj.merchant_key || 'UNKNOWN',
+      merchant_key: rowObj.merchant_key,
       category_id: rowObj.category_id || '',
       category_title: rowObj.category_title || '',
       amount: parseInt(rowObj.amount, 10) || 0,
       adjusted_fee: parseInt(rowObj.adjusted_fee, 10) || 0,
-      session_status: rowObj.session_status === 'Verified' ? 'Verified' : 'Failed',
-      try_status: (rowObj.try_status as any) || 'NoAttempt',
+      session_status: rowObj.session_status as any,
+      try_status: rowObj.try_status as any,
       switch_response_code: rowObj.switch_response_code || undefined,
       psp_code: rowObj.psp_code || undefined,
       issuer_bank_code: rowObj.issuer_bank_code || undefined,
@@ -90,7 +94,7 @@ export async function processCSVFile(filePath: string, jobId: string = 'default_
       verify_type: rowObj.verify_type || undefined,
       init_time_ms: rowObj.init_time_ms ? parseInt(rowObj.init_time_ms, 10) : undefined,
       verify_time_ms: rowObj.verify_time_ms ? parseInt(rowObj.verify_time_ms, 10) : undefined,
-      created_at: rowObj.created_at || new Date().toISOString(),
+      created_at: rowObj.created_at,
       try_created_at: rowObj.try_created_at || undefined,
       verified_at: rowObj.verified_at || undefined,
       settled_at: rowObj.settled_at || undefined,
